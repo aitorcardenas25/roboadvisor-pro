@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { projectScenarios, lognormalParams, equivalentRate } from '@/lib/scenarioProjection';
+import { projectScenarios, lognormalParams, equivalentRate, arithmeticFromGeometric } from '@/lib/scenarioProjection';
 import { proposalStats, type ProposalItem } from '@/lib/proposalMath';
 
 // Regressió (revisió externa 2026-11-30): l'escenari desfavorable tenia un mínim
@@ -82,5 +82,14 @@ describe('proposalStats fa servir els escenaris reals', () => {
     const s = proposalStats({ items: [mm], horizon: 5, initialAmount: 10000, monthlyAmount: 0 });
     expect(s.netReturn).toBeCloseTo(-0.4, 10);
     expect(s.p50).toBeLessThan(10000);
+  });
+
+  it('fons sense beta: la rendibilitat històrica (CAGR) es converteix i la mediana la respecta', () => {
+    // Revisió PR #68: un CAGR del 10 % amb 25 % de volatilitat donava una mediana del ~7,3 % anual.
+    expect(arithmeticFromGeometric(10, 0)).toBeCloseTo(10, 10);
+    const hist: ProposalItem = { ...equity, beta: undefined, historicalReturn5Y: 10, historicalVolatility: 25, ter: 0 };
+    const s = proposalStats({ items: [hist], horizon: 10, initialAmount: 10000, monthlyAmount: 0 });
+    expect(s.netReturn).toBeCloseTo(10, 10); // el que es mostra continua sent l'històric
+    expect(Math.abs(s.rate50 - 10)).toBeLessThan(0.6);
   });
 });

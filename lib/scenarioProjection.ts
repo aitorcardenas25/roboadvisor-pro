@@ -63,6 +63,20 @@ export function lognormalParams(expectedReturnPct: number, volatilityPct: number
   return { muLog: Math.log(1 + r) - sigma2 / 2, sigmaLog: Math.sqrt(sigma2) };
 }
 
+/**
+ * Converteix una rendibilitat GEOMÈTRICA anualitzada (CAGR, p. ex. la dels últims
+ * 5 anys calculada amb els valors liquidatius) a la rendibilitat ARITMÈTICA
+ * esperada que fa servir el model: 1 + r = (1 + g) · e^(σ_log² / 2).
+ * Sense aquesta conversió es restaria dues vegades el "volatility drag".
+ * El CAPM ja dona un rendiment esperat aritmètic: no s'ha de convertir.
+ */
+export function arithmeticFromGeometric(geometricPct: number, volatilityPct: number): number {
+  const g = Math.max(-0.99, geometricPct / 100);
+  const s = Math.max(0, volatilityPct / 100);
+  const sigma2 = Math.log(1 + (s * s) / ((1 + g) * (1 + g)));
+  return ((1 + g) * Math.exp(sigma2 / 2) - 1) * 100;
+}
+
 /** Valor futur amb aportació inicial + mensual (final de mes) a una taxa anual en % (taxa mensual = anual / 12). */
 function fv(initial: number, monthly: number, annualPct: number, years: number): number {
   const r = annualPct / 100 / 12;

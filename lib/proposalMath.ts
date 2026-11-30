@@ -10,7 +10,7 @@ import { FINANCIAL_PRODUCTS } from './products';
 import { ADVISOR_FUNDS, ALTERNATE_CLASSES } from './fundUniverse';
 import type { ManualPortfolioInput } from './manualReport';
 import { capmReturn, type NavPerformance } from './navMath';
-import { projectScenarios } from './scenarioProjection';
+import { projectScenarios, arithmeticFromGeometric } from './scenarioProjection';
 
 /** Rendiment calculat amb els preus entrats a mà, per ISIN (lib/fundNavs.ts → getNavPerformanceMap). */
 export type NavPerformanceMap = Record<string, NavPerformance>;
@@ -254,9 +254,13 @@ export function proposalStats(p: Pick<ClientProposal, 'items' | 'horizon' | 'ini
   const risk        = p.items.reduce((s, x) => s + w(x) * x.risk, 0);
   const netReturn   = grossReturn - ter;
 
+  // Per projectar cal el rendiment esperat ARITMÈTIC: el CAPM ja ho és; la
+  // rendibilitat històrica (CAGR) es converteix perquè no es descompti dues
+  // vegades l'efecte de la volatilitat.
+  const projReturn = p.items.reduce((s, x) => s + w(x) * (Number.isFinite(x.beta) ? ret(x) : arithmeticFromGeometric(ret(x), vol(x))), 0) - ter;
   const sc = projectScenarios({
     initial: p.initialAmount, monthly: p.monthlyAmount, years: p.horizon,
-    expectedReturnPct: netReturn, volatilityPct: volatility,
+    expectedReturnPct: projReturn, volatilityPct: volatility,
   });
 
   return {

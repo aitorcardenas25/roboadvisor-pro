@@ -5,7 +5,7 @@ import {
 } from '@react-pdf/renderer';
 import type { ManualPortfolioInput, ManualAsset } from '@/lib/manualReport';
 import { capmReturn, CAPM_ASSUMPTIONS } from '@/lib/navMath';
-import { projectScenarios } from '@/lib/scenarioProjection';
+import { projectScenarios, arithmeticFromGeometric } from '@/lib/scenarioProjection';
 import { DRAWDOWN_DISCLAIMER, dateLabel, fallLabel, frequencyLabel, recoveryLabel, type FundDrawdowns } from '@/lib/drawdowns';
 import { allocationBreakdown, allocationNote, assetTypeLabel, classifyFund, managementLabel } from '@/lib/fundClassification';
 import { exposureBreakdown, exposureNote, asOfLabel, REGIONS, SECTORS, SIZES, REGION_LABEL, SECTOR_LABEL, SIZE_LABEL, type ExposureBreakdown } from '@/lib/fundExposure';
@@ -276,7 +276,9 @@ function compute(d: ManualPortfolioInput) {
   // ── Projecció ────────────────────────────────────────────────────────────
   const totalInvested = d.initialAmount + d.monthlyAmount * d.horizon * 12;
   // Percentils reals de Monte Carlo (lib/scenarioProjection.ts), els mateixos que la pantalla i l'Excel.
-  const sc  = projectScenarios({ initial: d.initialAmount, monthly: d.monthlyAmount, years: d.horizon, expectedReturnPct: nr, volatilityPct: wv });
+  // El CAPM (‡) ja és un rendiment esperat aritmètic; l'històric (†, CAGR) es converteix.
+  const projR = d.assets.reduce((s, a) => s + (a.weight / 100) * (assetReturnSource(a) === '‡' ? assetReturn(a) : arithmeticFromGeometric(assetReturn(a), assetVol(a))), 0) - wt;
+  const sc  = projectScenarios({ initial: d.initialAmount, monthly: d.monthlyAmount, years: d.horizon, expectedReturnPct: projR, volatilityPct: wv });
   const { p10, p50, p90 } = sc;
   const r10 = sc.rate10, r50 = sc.rate50, r90 = sc.rate90;
   const wealthMult = p50 / Math.max(1, totalInvested);
