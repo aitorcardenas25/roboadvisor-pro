@@ -10,6 +10,7 @@ import { FINANCIAL_PRODUCTS } from './products';
 import { ADVISOR_FUNDS, ALTERNATE_CLASSES } from './fundUniverse';
 import type { ManualPortfolioInput } from './manualReport';
 import { capmReturn, type NavPerformance } from './navMath';
+import { projectScenarios, arithmeticFromGeometric } from './scenarioProjection';
 
 /** Rendiment calculat amb els preus entrats a mà, per ISIN (lib/fundNavs.ts → getNavPerformanceMap). */
 export type NavPerformanceMap = Record<string, NavPerformance>;
@@ -200,14 +201,19 @@ export interface ProposalStats {
   historicReturn:   number;   // % anual ponderat dels últims anys (informatiu, no es projecta)
   returnBasis:      'capm' | 'historic' | 'mixed';   // d'on surt grossReturn
   ter:              number;   // % anual ponderat
-  netReturn:        number;   // brut − TER, mínim 0
+  netReturn:        number;   // brut − TER (pot ser negatiu: p. ex. monetari amb TER alt)
   volatility:       number;   // % anual ponderat (sense diversificació: conservador)
   risk:             number;   // SRRI ponderat
   complete:         boolean;  // tots els fons tenen rendiment i volatilitat reals
   missing:          { isin: string; name: string }[];  // fons sense aquestes dades
   terMissing:       { isin: string; name: string }[];  // fons sense TER (0 = no se sap; cap fons cobra 0 %)
   totalInvested:    number;   // aportat al final de l'horitzó
+  // Percentils reals d'una simulació Monte Carlo (lib/scenarioProjection.ts):
+  // 1 de cada 10 casos acaba per sota de p10; la meitat per sota de p50.
   p10: number; p50: number; p90: number;
+  rate10: number; rate50: number; rate90: number;  // rendiment anual equivalent de cada escenari (pot ser negatiu)
+  probabilityOfLoss: number;  // % de casos que acaben amb menys diners dels aportats
+  badYearReturn:     number;  // % d'un mal any (1 de cada 20)
   yearly: { year: number; invested: number; p10: number; p50: number; p90: number }[];
 }
 
@@ -221,9 +227,10 @@ export function projection(initial: number, monthly: number, annualRatePct: numb
 }
 
 /**
- * Mètriques ponderades de la proposta. Escenaris P10/P50/P90 amb la mateixa
- * regla que l'informe PDF (rendiment net ∓ 0,35 × volatilitat), perquè els
- * números de pantalla i d'informe coincideixin.
+ * Mètriques ponderades de la proposta. Escenaris P10/P50/P90 = percentils d'una
+ * simulació Monte Carlo determinista (lib/scenarioProjection.ts), la mateixa que
+ * fa servir l'informe PDF, perquè els números de pantalla i d'informe coincideixin.
+ * Sense mínims artificials: l'escenari desfavorable pot perdre diners.
  */
 export function proposalStats(p: Pick<ClientProposal, 'items' | 'horizon' | 'initialAmount' | 'monthlyAmount'>): ProposalStats {
   const w = (x: ProposalItem) => (x.weight || 0) / 100;
@@ -245,25 +252,25 @@ export function proposalStats(p: Pick<ClientProposal, 'items' | 'horizon' | 'ini
   const ter         = p.items.reduce((s, x) => s + w(x) * (x.ter || 0), 0);
   const volatility  = p.items.reduce((s, x) => s + w(x) * vol(x), 0);
   const risk        = p.items.reduce((s, x) => s + w(x) * x.risk, 0);
-  const netReturn   = Math.max(0, grossReturn - ter);
-  const r10 = Math.max(0.5, netReturn - volatility * 0.35);
-  const r90 = netReturn + volatility * 0.35;
+  const netReturn   = grossReturn - ter;
 
-  const years = Math.max(0, Math.round(p.horizon));
-  const yearly = Array.from({ length: years + 1 }, (_, y) => ({
-    year: y,
-    invested: p.initialAmount + p.monthlyAmount * 12 * y,
-    p10: projection(p.initialAmount, p.monthlyAmount, r10, y),
-    p50: projection(p.initialAmount, p.monthlyAmount, netReturn, y),
-    p90: projection(p.initialAmount, p.monthlyAmount, r90, y),
-  }));
-  const last = yearly[yearly.length - 1];
+  // Per projectar cal el rendiment esperat ARITMÈTIC: el CAPM ja ho és; la
+  // rendibilitat històrica (CAGR) es converteix perquè no es descompti dues
+  // vegades l'efecte de la volatilitat.
+  const projReturn = p.items.reduce((s, x) => s + w(x) * (Number.isFinite(x.beta) ? ret(x) : arithmeticFromGeometric(ret(x), vol(x))), 0) - ter;
+  const sc = projectScenarios({
+    initial: p.initialAmount, monthly: p.monthlyAmount, years: p.horizon,
+    expectedReturnPct: projReturn, volatilityPct: volatility,
+  });
 
   return {
     totalWeight, weightOk: Math.abs(totalWeight - 100) < 0.01,
     grossReturn, historicReturn, returnBasis, ter, netReturn, volatility, risk,
     complete: missing.length === 0, missing, terMissing,
-    totalInvested: last.invested, p10: last.p10, p50: last.p50, p90: last.p90, yearly,
+    totalInvested: sc.invested, p10: sc.p10, p50: sc.p50, p90: sc.p90,
+    rate10: sc.rate10, rate50: sc.rate50, rate90: sc.rate90,
+    probabilityOfLoss: sc.probabilityOfLoss, badYearReturn: sc.badYearReturn,
+    yearly: sc.yearly,
   };
 }
 

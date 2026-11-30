@@ -5,6 +5,7 @@ import {
 } from '@react-pdf/renderer';
 import type { ManualPortfolioInput, ManualAsset } from '@/lib/manualReport';
 import { capmReturn, CAPM_ASSUMPTIONS } from '@/lib/navMath';
+import { projectScenarios, arithmeticFromGeometric } from '@/lib/scenarioProjection';
 import { DRAWDOWN_DISCLAIMER, dateLabel, fallLabel, frequencyLabel, recoveryLabel, type FundDrawdowns } from '@/lib/drawdowns';
 import { allocationBreakdown, allocationNote, assetTypeLabel, classifyFund, managementLabel } from '@/lib/fundClassification';
 import { exposureBreakdown, exposureNote, asOfLabel, REGIONS, SECTORS, SIZES, REGION_LABEL, SECTOR_LABEL, SIZE_LABEL, type ExposureBreakdown } from '@/lib/fundExposure';
@@ -170,13 +171,6 @@ function fitFont(text: string, base: number, min = 8): number {
   return Math.max(min, base - 6);
 }
 
-function projection(initial: number, monthly: number, rate: number, years: number): number {
-  const r = rate / 100 / 12;
-  const n = years * 12;
-  const fi = initial * Math.pow(1 + r, n);
-  const fm = r > 0 ? monthly * ((Math.pow(1 + r, n) - 1) / r) : monthly * n;
-  return fi + fm;
-}
 function assetReturn(a: ManualAsset): number { return a.expectedReturn ?? a.historicalReturn5Y ?? RISK_RETURN[a.risk] ?? 5; }
 function assetVol(a: ManualAsset): number    { return a.historicalVolatility ?? RISK_VOL[a.risk] ?? 8; }
 function assetReturnSource(a: ManualAsset): '‡' | '†' | '*' { return a.expectedReturn != null && a.beta != null ? '‡' : a.historicalReturn5Y != null ? '†' : '*'; }
@@ -244,7 +238,7 @@ function compute(d: ManualPortfolioInput) {
   // Si falta el TER d'algun fons, el ponderat és massa baix: a l'informe surt "sense dada"
   const terKnown = d.assets.every(a => !(a.weight > 0) || a.ter > 0);
   const wR = d.assets.reduce((s, a) => s + (a.weight / 100) * a.risk, 0);
-  const nr = Math.max(0, wr - wt);
+  const nr = wr - wt; // sense mínim: un fons pot rendir menys que el que costa
 
   // ── Estructura de rendes ──────────────────────────────────────────────────
   const estIncome = Math.round(d.monthlyAmount / 0.095);
@@ -281,11 +275,12 @@ function compute(d: ManualPortfolioInput) {
 
   // ── Projecció ────────────────────────────────────────────────────────────
   const totalInvested = d.initialAmount + d.monthlyAmount * d.horizon * 12;
-  const r10 = Math.max(0.5, nr - wv * 0.35);
-  const r90 = nr + wv * 0.35;
-  const p10 = projection(d.initialAmount, d.monthlyAmount, r10, d.horizon);
-  const p50 = projection(d.initialAmount, d.monthlyAmount, nr,  d.horizon);
-  const p90 = projection(d.initialAmount, d.monthlyAmount, r90, d.horizon);
+  // Percentils reals de Monte Carlo (lib/scenarioProjection.ts), els mateixos que la pantalla i l'Excel.
+  // El CAPM (‡) ja és un rendiment esperat aritmètic; l'històric (†, CAGR) es converteix.
+  const projR = d.assets.reduce((s, a) => s + (a.weight / 100) * (assetReturnSource(a) === '‡' ? assetReturn(a) : arithmeticFromGeometric(assetReturn(a), assetVol(a))), 0) - wt;
+  const sc  = projectScenarios({ initial: d.initialAmount, monthly: d.monthlyAmount, years: d.horizon, expectedReturnPct: projR, volatilityPct: wv });
+  const { p10, p50, p90 } = sc;
+  const r10 = sc.rate10, r50 = sc.rate50, r90 = sc.rate90;
   const wealthMult = p50 / Math.max(1, totalInvested);
 
   const rf      = 3.5;
@@ -315,7 +310,7 @@ function compute(d: ManualPortfolioInput) {
     hasPatrimoni, hasDeutes, hasFons, patrimoni, deutes, patrimoniNet, debtRatioPct,
     fonsEmergencia, efundTarget, efundMonthsCov, capitalDisponible,
     objectiuAmount, goalRef, invertibleWealthPct, mesosAutonomia,
-    totalInvested, r10, r90, p10, p50, p90, wealthMult,
+    totalInvested, r10, r50, r90, p10, p50, p90, wealthMult, sc,
     sharpe, var95, maxDD, benchR, alpha, basisLabel, allCapm: marks.length > 0 && capmCount === marks.length,
     rvPct, rfPct, cashPct, alloc,
   };
@@ -423,7 +418,7 @@ function CoverPage({ d, generatedAt }: { d: ManualPortfolioInput; generatedAt: s
     { label: 'Capital inicial', value: fEur(d.initialAmount) },
     { label: 'Aportació mensual', value: fEur(d.monthlyAmount) },
     { label: 'Horitzó', value: `${d.horizon} anys` },
-    { label: 'Projecció base', value: fEur(c.p50) },
+    { label: 'Projecció central', value: fEur(c.p50) },
   ];
   const secondary = [
     { label: 'Perfil inversor', value: profileLabel },
@@ -547,7 +542,7 @@ function ExecutivePage({ d }: { d: ManualPortfolioInput }) {
         <View style={S.row}>
           {[
             { label: 'Desfavorable', value: fEur(c.p10), rate: fPct(c.r10), gain: fEur(c.p10 - c.totalInvested), tone: 'neg' as Tone },
-            { label: 'Base', value: fEur(c.p50), rate: fPct(c.nr), gain: fEur(c.p50 - c.totalInvested), tone: 'neutral' as Tone, accent: true },
+            { label: 'Central', value: fEur(c.p50), rate: fPct(c.r50), gain: fEur(c.p50 - c.totalInvested), tone: 'neutral' as Tone, accent: true },
             { label: 'Favorable', value: fEur(c.p90), rate: fPct(c.r90), gain: fEur(c.p90 - c.totalInvested), tone: 'pos' as Tone },
           ].map(sc => (
             <View key={sc.label} style={[S.metricBox, { borderTopWidth: 2, borderTopColor: sc.accent ? C.gold : sc.tone === 'pos' ? C.pos : sc.tone === 'neg' ? C.neg : C.line }]}>
@@ -559,6 +554,7 @@ function ExecutivePage({ d }: { d: ManualPortfolioInput }) {
           ))}
         </View>
         <Text style={[S.body2, { marginTop: 4 }]}>Capital aportat total: {fEur(c.totalInvested)}   ·   Capital inicial: {fEur(d.initialAmount)}</Text>
+        <Text style={[S.body2, { marginTop: 2 }]}>Desfavorable = 1 de cada 10 simulacions acaba per sota; central = la meitat. Probabilitat d&apos;acabar amb menys diners dels aportats: {fPct(c.sc.probabilityOfLoss)}.</Text>
       </View>
     </Page>
   );
@@ -686,7 +682,7 @@ function FinancialProfilePage({ d }: { d: ManualPortfolioInput }) {
             <DataRow label="Objectiu financer" value={d.objective} strong />
             <DataRow label="Horitzó temporal" value={`${d.horizon} anys`} />
             <DataRow label="Capital objectiu declarat" value={fEur(c.objectiuAmount)} missing={c.objectiuAmount <= 0} />
-            <DataRow label="Projecció base a l'horitzó" value={fEur(c.p50)} strong />
+            <DataRow label="Projecció central a l'horitzó" value={fEur(c.p50)} strong />
             <DataRow
               label="Proporció de patrimoni invertible"
               value={c.invertibleWealthPct != null ? fPct(c.invertibleWealthPct) : undefined}
@@ -732,7 +728,7 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
     { label: "Marge d'inversió", value: `${fEur(c.surplus)} / mes`, sub: "després d'invertir",
       tone: (c.surplus >= 0 ? 'pos' : 'neg') as Tone },
     { label: 'Rendiment net', value: fPct(c.nr), sub: c.terKnown ? 'anual, net de costos' : 'sense descomptar el TER d\'algun fons', accent: true },
-    { label: 'Multiplicador', value: `× ${fNum(c.wealthMult, 1)}`, sub: 'projecció base / capital aportat', tone: 'neutral' as Tone },
+    { label: 'Multiplicador', value: `× ${fNum(c.wealthMult, 1)}`, sub: 'projecció central / capital aportat', tone: 'neutral' as Tone },
     { label: 'Dif. vs. bench.', value: fPct(c.alpha, true), sub: `esperat vs. ${BENCHMARK_NAME[d.investorProfile] ?? 'benchmark'}`,
       tone: (c.alpha >= 0 ? 'pos' : 'neg') as Tone },
   ];
@@ -768,7 +764,7 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
               ? ` L'endeutament sobre patrimoni és del ${fPct(c.debtRatioPct as number)} (${debtVerdict}), amb un patrimoni net de ${fEur(c.patrimoniNet)}. `
               : ' No s\'han facilitat dades de patrimoni ni deutes: el diagnòstic patrimonial queda pendent. '}
             {c.surplus >= 0
-              ? `Amb un marge mensual positiu de ${fEur(c.surplus)}, el pla és sostenible i la projecció base assoleix ${fEur(c.p50)} en ${d.horizon} anys (× ${fNum(c.wealthMult, 1)} sobre el capital aportat).`
+              ? `Amb un marge mensual positiu de ${fEur(c.surplus)}, el pla és sostenible i l'escenari central (mediana) assoleix ${fEur(c.p50)} en ${d.horizon} anys (× ${fNum(c.wealthMult, 1)} sobre el capital aportat).`
               : `El marge mensual és negatiu (${fEur(Math.abs(c.surplus))}/mes de dèficit): cal revisar despeses o aportació abans de consolidar el pla.`}
           </Text>
         </View>
@@ -1163,7 +1159,7 @@ function IPSPage({ d }: { d: ManualPortfolioInput }) {
 
   const sections = [
     { num: '1', title: "Objectius d'inversió",
-      body: `Assolir el creixement patrimonial necessari per a l'objectiu "${d.objective}" en un horitzó de ${d.horizon} anys. Capital inicial: ${fEur(d.initialAmount)}. Aportació mensual: ${fEur(d.monthlyAmount)}. Rendiment objectiu net: ${fPct(c.nr)} anual (escenari base).` },
+      body: `Assolir el creixement patrimonial necessari per a l'objectiu "${d.objective}" en un horitzó de ${d.horizon} anys. Capital inicial: ${fEur(d.initialAmount)}. Aportació mensual: ${fEur(d.monthlyAmount)}. Rendiment net esperat: ${fPct(c.nr)} anual.` },
     { num: '2', title: 'Restriccions i limitacions',
       body: `Perfil: ${profileLabel}. Restriccions d'assignació: RV ${cn.rvMin}–${cn.rvMax} %, RF ${cn.rfMin}–${cn.rfMax} %. Cap actiu supera el 50 % de la cartera. TER màxim ponderat: 1,50 % anual. Sense exposició a derivats d'alt palanquejament.` },
     { num: '3', title: "Estratègia d'assignació d'actius",
@@ -1502,16 +1498,17 @@ function AnalysisPage({ d }: { d: ManualPortfolioInput }) {
 // ─── PAGE 12: PROJECCIÓ PER ESCENARIS ─────────────────────────────────────────
 function ScenarioPage({ d }: { d: ManualPortfolioInput }) {
   const c = compute(d);
-  const nPts = 8;
   const W = 465, H = 130;
 
-  const times = Array.from({ length: nPts }, (_, i) => i * d.horizon / (nPts - 1));
-  const xs = Array.from({ length: nPts }, (_, i) => 5 + i * (W - 10) / (nPts - 1));
-
-  const vP50 = times.map(t => t === 0 ? d.initialAmount : projection(d.initialAmount, d.monthlyAmount, c.nr, t));
-  const vP10 = times.map(t => t === 0 ? d.initialAmount : projection(d.initialAmount, d.monthlyAmount, c.r10, t));
-  const vP90 = times.map(t => t === 0 ? d.initialAmount : projection(d.initialAmount, d.monthlyAmount, c.r90, t));
-  const vAp  = times.map(t => d.initialAmount + d.monthlyAmount * t * 12);
+  // Un punt per any, amb els percentils de la simulació (no una corba a taxa fixa).
+  const pts  = c.sc.yearly;
+  const nPts = pts.length;
+  const xs = pts.map((_, i) => 5 + i * (W - 10) / Math.max(1, nPts - 1));
+  const vP50 = pts.map(p => p.p50);
+  const vP10 = pts.map(p => p.p10);
+  const vP90 = pts.map(p => p.p90);
+  const vAp  = pts.map(p => p.invested);
+  const labelIdx = [...new Set([0, 1, 2, 3, 4].map(k => Math.round(k * (nPts - 1) / 4)))];
 
   const allVals = [...vP90, ...vP10, ...vAp];
   const minV = Math.min(...allVals) * 0.96;
@@ -1530,7 +1527,7 @@ function ScenarioPage({ d }: { d: ManualPortfolioInput }) {
 
   const scenarios = [
     { label: 'Escenari desfavorable', value: c.p10, rate: fPct(c.r10), tone: 'neg' as Tone },
-    { label: 'Escenari base', value: c.p50, rate: fPct(c.nr), accent: true },
+    { label: 'Escenari central', value: c.p50, rate: fPct(c.r50), accent: true },
     { label: 'Escenari favorable', value: c.p90, rate: fPct(c.r90), tone: 'pos' as Tone },
   ];
 
@@ -1542,13 +1539,13 @@ function ScenarioPage({ d }: { d: ManualPortfolioInput }) {
         <SectionTitle
           tag="Projecció per Escenaris"
           title={`Evolució projectada a ${d.horizon} anys`}
-          intro={`Projecció determinista per interès compost. Base = rendiment net esperat (${fPct(c.nr)}, ${c.basisLabel}); desfavorable i favorable = base menys / més 0,35 desviacions estàndard de la volatilitat (${fPct(c.wv)}). No són percentils ni el pitjor cas: el resultat real pot quedar fora d'aquest rang.`}
+          intro={`Simulació Monte Carlo (2.000 escenaris) amb rendiment net esperat ${fPct(c.nr)} (${c.basisLabel}) i volatilitat ${fPct(c.wv)}. Desfavorable = percentil 10 (1 de cada 10 casos acaba per sota), central = mediana, favorable = percentil 90. Probabilitat d'acabar amb menys diners dels aportats: ${fPct(c.sc.probabilityOfLoss)}. Un mal any (1 de cada 20) pot suposar un ${fPct(c.sc.badYearReturn)}. No és el pitjor cas: una crisi forta pot quedar per sota.`}
         />
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 6 }}>
           {[
             { label: `Favorable (${fPct(c.r90)})`, color: C.pos },
-            { label: `Base (${fPct(c.nr)})`, color: C.ink },
+            { label: `Central (${fPct(c.r50)})`, color: C.ink },
             { label: `Desfavorable (${fPct(c.r10)})`, color: C.neg },
             { label: 'Capital aportat', color: C.mutedLt },
           ].map(l => (
@@ -1580,8 +1577,8 @@ function ScenarioPage({ d }: { d: ManualPortfolioInput }) {
         </View>
 
         <View style={{ flexDirection: 'row', paddingHorizontal: 4, marginBottom: 12 }}>
-          {times.filter((_, i) => i % 2 === 0 || i === nPts - 1).map(t => (
-            <Text key={t} style={[S.body2, { flex: 1, textAlign: 'center', fontSize: 6.5 }]}>{nowY + Math.round(t)}</Text>
+          {labelIdx.map(i => (
+            <Text key={i} style={[S.body2, { flex: 1, textAlign: 'center', fontSize: 6.5 }]}>{nowY + pts[i].year}</Text>
           ))}
         </View>
 
@@ -1602,7 +1599,7 @@ function ScenarioPage({ d }: { d: ManualPortfolioInput }) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
           {[
             { label: 'Capital aportat total', value: fEur(c.totalInvested), sub: 'inicial + aportacions' },
-            { label: 'Guany escenari base', value: fEur(c.p50 - c.totalInvested), sub: 'projecció central', accent: true },
+            { label: 'Guany escenari central', value: fEur(c.p50 - c.totalInvested), sub: 'mediana', accent: true },
             { label: 'Guany escenari desfavorable', value: fEur(c.p10 - c.totalInvested), sub: 'escenari advers', tone: 'neg' as Tone },
             { label: 'Guany escenari favorable', value: fEur(c.p90 - c.totalInvested), sub: 'escenari favorable', tone: 'pos' as Tone },
           ].map(m => (
@@ -1677,7 +1674,7 @@ function ConclusionPage({ d }: { d: ManualPortfolioInput }) {
         <View style={S.cardGold} wrap={false}>
           <Text style={[S.body1, S.bold, { color: C.green, marginBottom: 4 }]}>Valoració del pla d&apos;inversió: {profileLabel}</Text>
           <Text style={[S.body1, { marginBottom: 6 }]}>
-            La cartera dissenyada per a {d.clientName} és coherent amb el perfil {profileLabel} i l&apos;objectiu &quot;{d.objective}&quot;. Amb un rendiment net estimat del {fPct(c.nr)} anual, la projecció base assoleix {fEur(c.p50)} en {d.horizon} anys sobre un capital aportat de {fEur(c.totalInvested)}.
+            La cartera dissenyada per a {d.clientName} és coherent amb el perfil {profileLabel} i l&apos;objectiu &quot;{d.objective}&quot;. Amb un rendiment net estimat del {fPct(c.nr)} anual, l&apos;escenari central (mediana) assoleix {fEur(c.p50)} en {d.horizon} anys sobre un capital aportat de {fEur(c.totalInvested)}.
           </Text>
           <Text style={S.body2}>
             El Sharpe Ratio de {fNum(c.sharpe, 2)} i l&apos;alfa de {fPct(c.alpha, true)} enfront del benchmark indiquen una relació risc–rendiment {c.sharpe >= 0.5 ? 'positiva i competitiva' : 'adequada al perfil'}. Es recomana seguir el pla de seguiment establert a l&apos;IPS i revisar-lo anualment.
@@ -1773,7 +1770,7 @@ function MethodologyPage({ d, generatedAt }: { d: ManualPortfolioInput; generate
         <View style={{ gap: 8, marginBottom: 14 }}>
           {[
             ['Rendiments i volatilitat dels actius', `‡ Rendiment esperat amb el CAPM (Sharpe, 1964): ${fNum(CAPM_ASSUMPTIONS.riskFree, 2)} % (tipus de dipòsit del BCE) + beta × ${fNum(CAPM_ASSUMPTIONS.equityPremium, 2)} % (prima de risc de mercat, Damodaran, gener 2025). La beta surt dels rendiments mensuals dels valors liquidatius oficials de cada fons contra el MSCI World (fins a 5 anys). No es projecta la rendibilitat dels últims anys perquè sobreestimaria el futur. ` + '† Dades històriques reals a 5 anys de la base de dades de Factor OTC. * En absència de sèrie històrica, estimació per indicador SRRI: 1: 2 %, 2: 3,5 %, 3: 5 %, 4: 7 %, 5: 9,5 %, 6: 13 %, 7: 17 % de rendiment anual, amb la volatilitat corresponent.'],
-            ['Projecció de cartera', 'Interès compost amb aportació mensual constant. Escenari base = rendiment net esperat (CAPM o, si un actiu no té beta, el seu històric; vegeu ‡ † *). Escenaris desfavorable i favorable = base menys / més 0,35 desviacions estàndard (no són percentils ni el pitjor cas possible). Projecció determinista; no és una simulació estocàstica de Monte Carlo.'],
+            ['Projecció de cartera', 'Interès compost amb aportació mensual constant. Escenari base = rendiment net esperat (CAPM o, si un actiu no té beta, el seu històric; vegeu ‡ † *). Escenaris = percentils 10, 50 i 90 de 2.000 simulacions Monte Carlo amb rendiments lognormals (moviment brownià geomètric; volatilitat = mitjana ponderada dels fons, sense diversificació). L\'escenari desfavorable pot quedar per sota del capital aportat. Suposa rendiments normals: les crisis reals poden ser pitjors (no és el pitjor cas possible).'],
             ['Mètriques de risc', 'Correlació estimada segons la classe d\'actiu. VaR 95 % a un any = -1,645 desviacions estàndard. Taxa lliure de risc: 3,5 % (referència BCE). Benchmark: retorns de referència assignats per perfil inversor.'],
           ].map(([title, body]) => (
             <View key={title} style={{ borderWidth: 0.5, borderColor: C.line, borderLeftWidth: 2, borderLeftColor: C.gold, padding: 10 }}>

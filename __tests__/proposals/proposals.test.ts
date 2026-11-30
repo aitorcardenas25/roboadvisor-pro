@@ -239,7 +239,7 @@ describe('informe i Excel', () => {
     await wb.xlsx.load(await buildProposalWorkbook(p, 'Marta') as unknown as ArrayBuffer);
     const resum = wb.getWorksheet('Resum')!;
     const values = resum.getColumn(2).values.filter(v => v != null);
-    expect(values.filter(v => v === 'Dades no disponibles')).toHaveLength(6);
+    expect(values.filter(v => v === 'Dades no disponibles')).toHaveLength(8);
     const proj = wb.getWorksheet('Projecció')!;
     expect(proj.rowCount).toBe(2);
     expect(String(proj.getRow(2).getCell(1).value)).toMatch(/no disponible/);

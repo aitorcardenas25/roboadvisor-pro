@@ -56,6 +56,8 @@ export async function buildProposalWorkbook(p: ClientProposal, clientName: strin
     ...perf(['Escenari desfavorable (P10)', s.p10, EUR]),
     ...perf(['Escenari central (P50)', s.p50, EUR]),
     ...perf(['Escenari favorable (P90)', s.p90, EUR]),
+    ...perf(['Probabilitat d\'acabar amb menys diners dels aportats', s.probabilityOfLoss, PCT]),
+    ...perf(['Un mal any (1 de cada 20), rendiment en 12 mesos', s.badYearReturn, PCT]),
   ];
   for (const [k, v, fmt] of rows) {
     const row = r.addRow([k, v]);
@@ -67,6 +69,7 @@ export async function buildProposalWorkbook(p: ClientProposal, clientName: strin
   r.addRow([allocationNote(al)]).font = { italic: true, size: 9, color: { argb: 'FF6C6C6C' } };
   r.addRow([
     'Rendibilitats i volatilitats històriques anualitzades de cada fons (catàleg o fitxa del fons). ' +
+    'Escenaris P10/P50/P90 = percentils de 2.000 simulacions Monte Carlo (el P10 pot quedar per sota del capital aportat; no és el pitjor cas possible). ' +
     'Rendiments passats no garanteixen rendiments futurs.',
   ]).font = { italic: true, size: 9, color: { argb: 'FF6C6C6C' } };
   if (!s.complete) {

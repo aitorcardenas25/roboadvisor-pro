@@ -422,9 +422,11 @@ export default function ClientProposal({ clientId, onApplied }: { clientId: stri
           <Metric label={stats.returnBasis === 'historic' ? 'Rendiment net (històric)' : 'Rendiment net esperat'} value={stats.complete ? `${pct(stats.netReturn)} / any` : '—'} sub={!stats.complete ? 'Falten dades' : stats.terMissing.length ? `Brut ${pct(stats.grossReturn)} − TER incomplet` : `Brut ${pct(stats.grossReturn)} − TER ${pct(stats.ter)}`} />
           <Metric label="Volatilitat" value={stats.complete ? pct(stats.volatility) : '—'} sub={`SRRI mitjà ${stats.risk.toFixed(1)}`} />
           <Metric label={`Total aportat (${params.horizon} anys)`} value={eur(stats.totalInvested)} />
-          <Metric label="Escenari desfavorable" value={stats.complete ? eur(stats.p10) : '—'} />
-          <Metric label="Escenari central" value={stats.complete ? eur(stats.p50) : '—'} />
-          <Metric label="Escenari favorable" value={stats.complete ? eur(stats.p90) : '—'} />
+          <Metric label="Escenari desfavorable (P10)" value={stats.complete ? eur(stats.p10) : '—'} sub={stats.complete ? `${pct(stats.rate10)} / any · 1 de cada 10 acaba per sota` : undefined} tone={stats.complete && stats.p10 < stats.totalInvested ? 'bad' : undefined} />
+          <Metric label="Escenari central (P50)" value={stats.complete ? eur(stats.p50) : '—'} sub={stats.complete ? `${pct(stats.rate50)} / any · la meitat acaba per sota` : undefined} />
+          <Metric label="Escenari favorable (P90)" value={stats.complete ? eur(stats.p90) : '—'} sub={stats.complete ? `${pct(stats.rate90)} / any · 1 de cada 10 acaba per sobre` : undefined} />
+          <Metric label="Probabilitat d'acabar perdent" value={stats.complete ? pct(stats.probabilityOfLoss) : '—'} sub={`Menys diners dels aportats als ${params.horizon} anys`} />
+          <Metric label="Un mal any (1 de cada 20)" value={stats.complete ? pct(stats.badYearReturn) : '—'} sub="Rendiment en 12 mesos dolents" tone={stats.complete && stats.badYearReturn < 0 ? 'bad' : undefined} />
           <Metric label="Fons" value={String(items.length)} sub={!stats.complete ? `${stats.missing.length} sense dades` : stats.terMissing.length ? `Falta el TER de ${stats.terMissing.length}` : 'Tots amb dades reals'} tone={stats.complete && !stats.terMissing.length ? undefined : 'bad'} />
         </div>
         <AllocationSummary items={items} title={data.current?.length ? 'Proposta' : undefined} className="mt-4 pt-4 border-t border-line" />
@@ -435,7 +437,7 @@ export default function ClientProposal({ clientId, onApplied }: { clientId: stri
             {stats.returnBasis === 'historic'
               ? 'Rendibilitat i volatilitat històriques anualitzades de cada fons.'
               : `Rendiment esperat amb el CAPM: ${CAPM_ASSUMPTIONS.riskFree.toLocaleString('ca-ES')} % (tipus de dipòsit del BCE) + beta de cada fons × ${CAPM_ASSUMPTIONS.equityPremium.toLocaleString('ca-ES')} % (prima de risc, Damodaran). Els últims anys la cartera va fer un ${pct(stats.historicReturn)} anual, però no es fa servir per projectar.${stats.returnBasis === 'mixed' ? ' Els fons sense beta fan servir la rendibilitat històrica.' : ''}`}
-            {' '}Són les mateixes xifres que sortiran a l&apos;informe.
+            {' '}Escenaris = percentils de 2.000 simulacions Monte Carlo amb la volatilitat dels fons (sense mínims: l&apos;escenari desfavorable pot perdre diners). No inclouen crisis més fortes que les de la història recent. Són les mateixes xifres que sortiran a l&apos;informe.
           </p>
         ) : (
           <p className="text-negative/90 text-xs mt-4">
