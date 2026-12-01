@@ -123,6 +123,20 @@ export const ALTERNATE_CLASSES: UniverseFund[] = [
   { isin: 'LU0171301533', name: 'BlackRock GF World Energy Fund A2',                        category: 'RV Energia' },
 ];
 
+// Fons que ja tenen clients però que no formen part de la llista de l'assessor:
+// la importació els reconeix i la cartera es valora amb els seus preus, però no
+// surten per triar a les propostes. Afegits 2026-12-01 (fons de CaixaBank d'un
+// client de la beta, fitxa presencial de març 2026). Històric de valors
+// liquidatius des del 02/01/2023 (FT.com); sense font automàtica, el preu diari
+// s'entra a mà (lib/navFeeds.ts, MANUAL_ONLY).
+export const CLIENT_HELD_FUNDS: UniverseFund[] = [
+  { isin: 'ES0164853006', name: 'CaixaBank Selección Tendencias FI Clase Estándar',        category: 'Mixt flexible global (fons de fons)' },
+  { isin: 'ES0113693032', name: 'CaixaBank Comunicación Mundial FI Clase Estándar',        category: 'RV Tecnologia i comunicacions' },
+  { isin: 'ES0138615036', name: 'CaixaBank Bolsa USA FI Clase Estándar',                   category: 'RV EUA' },
+  { isin: 'LU1694789709', name: 'DNCA Invest Alpha Bonds N EUR',                          category: 'RF Global flexible' },
+  { isin: 'LU1775950980', name: 'Invesco Asian Equity Fund Z Acc EUR',                    category: 'RV Àsia ex-Japó' },
+];
+
 /**
  * Valida un ISIN (ISO 6166): 2 lletres de país, 9 alfanumèrics i un dígit de
  * control calculat amb l'algorisme de Luhn sobre els dígits expandits
@@ -144,7 +158,8 @@ export function isValidIsin(raw: string): boolean {
 /** Busca un ISIN als fons de l'assessor i al catàleg general de productes. */
 export function lookupIsin(raw: string): { name: string; category: string; source: 'advisor' | 'catalog' } | null {
   const isin = raw.trim().toUpperCase();
-  const a = ADVISOR_FUNDS.find(f => f.isin === isin) ?? ALTERNATE_CLASSES.find(f => f.isin === isin);
+  const a = ADVISOR_FUNDS.find(f => f.isin === isin) ?? ALTERNATE_CLASSES.find(f => f.isin === isin)
+    ?? CLIENT_HELD_FUNDS.find(f => f.isin === isin);
   if (a) return { name: a.name, category: a.category, source: 'advisor' };
   const p = FINANCIAL_PRODUCTS.find(f => f.isin?.toUpperCase() === isin);
   if (p) return { name: p.name, category: String(p.assetClass), source: 'catalog' };

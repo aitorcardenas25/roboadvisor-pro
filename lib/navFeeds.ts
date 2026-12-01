@@ -102,6 +102,12 @@ export const MANUAL_ONLY: Record<string, string> = {
   LU0996182563: 'amundi.es no publica els preus en un fitxer descarregable des d\'un servidor',
   LU0389811885: 'amundi.es no publica els preus en un fitxer descarregable des d\'un servidor',
   LU0996177134: 'amundi.es no publica els preus en un fitxer descarregable des d\'un servidor',
+  // Fons d'un client de la beta (2026-12-01). Històric carregat des de FT.com; encara no hi ha font automàtica.
+  ES0164853006: 'sense font automàtica: entrar el preu a mà (caixabankassetmanagement.com)',
+  ES0113693032: 'sense font automàtica: entrar el preu a mà (caixabankassetmanagement.com)',
+  ES0138615036: 'sense font automàtica: entrar el preu a mà (caixabankassetmanagement.com)',
+  LU1694789709: 'sense font automàtica: entrar el preu a mà (dnca-investments.com)',
+  LU1775950980: 'sense font automàtica: entrar el preu a mà (invesco.com)',
 };
 
 // ─── Utilitats ───────────────────────────────────────────────────────────────
