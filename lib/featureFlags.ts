@@ -29,33 +29,28 @@ export function personalProposalsEnabled(): boolean {
 
 // ── Beta tancada (decisió 2026-11-18) ─────────────────────────────────────────
 // Durant la beta només es veu el flux principal: Excel del client → proposta →
-// cartera amb preus oficials → informes. La resta (notícies, newsletter, accions,
-// informes borsaris, carteres model, comparador, qüestionari públic amb pagament)
-// queda amagada. El codi NO s'esborra: amb
-// NEXT_PUBLIC_SHOW_NON_BETA_FEATURES=true torna a aparèixer tot.
+// cartera amb preus oficials → informes. L'1/12/2026 es va ESBORRAR el codi de
+// notícies, newsletter, senyals d'accions, informes borsaris, carteres model,
+// comparador, Stripe i el fons 3D (decisió d'Aitor, auditoria pre-beta). El que
+// queda amagat (qüestionari públic, catàleg antic) torna a aparèixer amb
+// NEXT_PUBLIC_SHOW_NON_BETA_FEATURES=true.
 
 /** Mostra les funcionalitats que no formen part de la beta tancada. */
 export const SHOW_NON_BETA_FEATURES =
   process.env.NEXT_PUBLIC_SHOW_NON_BETA_FEATURES === 'true';
 
 /**
- * Informe fiscal (IRPF) al portal del client. Decisió d'Aitor 2026-11-18: es
- * mostra als clients, amb l'avís que és orientatiu i no revisat per un expert.
- * Es pot amagar amb NEXT_PUBLIC_ENABLE_CLIENT_TAX_REPORT=false.
+ * Informe fiscal (IRPF) al portal del client. Decisió d'Aitor 2026-12-01: AMAGAT
+ * als clients fins que un expert fiscal el revisi (un client jove el podria
+ * portar literalment a la declaració). L'admin el continua veient a la fitxa
+ * del client. Es torna a mostrar amb NEXT_PUBLIC_ENABLE_CLIENT_TAX_REPORT=true.
  */
 export const CLIENT_TAX_REPORT_ENABLED =
-  process.env.NEXT_PUBLIC_ENABLE_CLIENT_TAX_REPORT !== 'false';
+  process.env.NEXT_PUBLIC_ENABLE_CLIENT_TAX_REPORT === 'true';
 
 /** Pàgines que no formen part de la beta tancada (prefixos de ruta). */
 export const NON_BETA_PAGES = [
   '/client/roboadvisor',
-  '/client/carteres-model',
-  '/client/seguiment-accions',
-  '/comparador',
-  '/informe-bursatil',
-  '/noticies',
-  '/accions',
-  '/checkout',
 ] as const;
 
 /** true si la ruta és d'una pàgina amagada durant la beta. */
