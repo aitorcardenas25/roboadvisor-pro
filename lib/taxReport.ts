@@ -8,8 +8,10 @@
 //  · Traspàs entre fons (art. 94.1.a LIRPF): no tributa; el fons de destí hereta
 //    el valor i la data d'adquisició de les participacions venudes. No s'aplica als
 //    ETF (cotitzen en borsa): una venda d'ETF sempre tributa.
-//  · Pèrdua amb recompra del mateix fons en el termini d'un any abans o després:
-//    es pot haver de diferir (art. 33.5 LIRPF). Aquí només s'avisa.
+//  · Pèrdua amb recompra del mateix valor abans o després de la venda: es pot
+//    haver de diferir (art. 33.5 LIRPF). Termini: 2 mesos per als ETF, que
+//    cotitzen en borsa (lletra f), i 1 any per als fons no cotitzats (lletra g).
+//    Aquí només s'avisa.
 //  · Base de l'estalvi (art. 66 i 76 LIRPF, escala vigent des del 2025):
 //    19 % fins a 6.000 €, 21 % fins a 50.000 €, 23 % fins a 200.000 €,
 //    27 % fins a 300.000 € i 30 % a partir d'aquí. L'estimació és orientativa:
@@ -43,7 +45,8 @@ export interface RealizedSale {
   acquiredFrom: string;          // data de la compra més antiga venuda
   acquiredTo: string;            // data de la més recent
   partialTransfer?: boolean;     // part d'un traspàs que no s'ha reinvertit
-  washSale?: boolean;            // pèrdua amb recompra del mateix fons ±1 any
+  washSale?: boolean;            // pèrdua amb recompra del mateix valor (±2 mesos ETF, ±1 any fons)
+  washSaleWindow?: '2 mesos' | '1 any';
 }
 
 export interface TransferEvent {
@@ -66,6 +69,14 @@ export interface TaxReport { years: TaxYear[]; open: OpenLot[]; warnings: string
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
+/** Mateix dia n mesos abans/després (si el mes no té aquell dia, l'últim del mes). */
+const addMonths = (d: string, n: number) => {
+  const [y, m, day] = d.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(day, last));
+  return t.toISOString().slice(0, 10);
+};
 
 export function savingsTax(base: number): number {
   let tax = 0, prev = 0;
@@ -177,10 +188,14 @@ export function buildTaxReport(input: TaxTx[]): TaxReport {
     }
   }
 
-  // Pèrdues amb recompra del mateix fons dins d'un any abans o després
+  // Pèrdues amb recompra del mateix valor: ±2 mesos si és un ETF (cotitza), ±1 any si és un fons
   for (const s of sales) {
     if (s.gain >= 0) continue;
-    s.washSale = txs.some(t => t.type === 'buy' && t.isin === s.isin && t.date >= addDays(s.date, -365) && t.date <= addDays(s.date, 365) && t.date !== s.date);
+    const etf = isEtf(s.name);
+    const from = etf ? addMonths(s.date, -2) : addDays(s.date, -365);
+    const to   = etf ? addMonths(s.date, 2)  : addDays(s.date, 365);
+    s.washSale = txs.some(t => t.type === 'buy' && t.isin === s.isin && t.date >= from && t.date <= to && t.date !== s.date);
+    if (s.washSale) s.washSaleWindow = etf ? '2 mesos' : '1 any';
   }
 
   const years = [...new Set([...sales.map(s => s.date), ...transfers.map(t => t.date)].map(d => Number(d.slice(0, 4))))].sort();

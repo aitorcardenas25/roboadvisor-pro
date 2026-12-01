@@ -8,6 +8,8 @@
 // màxim una execució cada 30 minuts.
 import { NextRequest, NextResponse } from 'next/server';
 import { ranRecently, runNavAutoUpdate } from '@/lib/navAutoUpdate';
+import { alertNavFailure, alertNavProblems } from '@/lib/opsAlerts';
+import { logAuditEvent } from '@/lib/auditLog';
 
 export const maxDuration = 300;
 
@@ -25,9 +27,13 @@ export async function GET(req: NextRequest) {
   }
   try {
     const summary = await runNavAutoUpdate('cron');
+    // Avís per correu a l'admin si algun fons ha fallat o porta dies sense preu
+    const alert = await alertNavProblems(summary);
+    if (alert) logAuditEvent('system.nav_alert_sent', { resource: 'fund_navs', metadata: { success: alert.success, error: alert.error } });
     return NextResponse.json({ ok: true, counts: summary.counts, holdingsUpdated: summary.holdingsUpdated });
   } catch (err) {
     console.error('[cron/fund-navs]', err instanceof Error ? err.message : err);
+    await alertNavFailure(err instanceof Error ? err.message : String(err));
     return NextResponse.json({ error: 'No s\'ha pogut fer l\'actualització' }, { status: 500 });
   }
 }

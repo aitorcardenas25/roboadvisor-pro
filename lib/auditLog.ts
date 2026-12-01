@@ -42,7 +42,9 @@ export type AuditAction =
   | 'fund.navs_saved'
   | 'fund.navs_deleted'
   | 'fund.navs_auto_update'
-  | 'fund.navs_backfill';
+  | 'fund.navs_backfill'
+  | 'system.backup_sent'
+  | 'system.nav_alert_sent';
 
 export interface AuditEntry {
   id:        string;

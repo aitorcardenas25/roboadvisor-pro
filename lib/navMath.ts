@@ -395,8 +395,14 @@ export interface NavPerformance {
 
 // ─── Beta i rendiment esperat (CAPM) ──────────────────────────────────────────
 
-/** Índex de mercat per a la beta: Amundi Index MSCI World (EUR), amb preus oficials a fund_navs. */
-export const MARKET_PROXY_ISIN = 'LU0996182563';
+/**
+ * Índex de mercat per a la beta: iShares Core MSCI World UCITS ETF (IE00B4L5Y983),
+ * preus en EUR a fund_navs des del 2009, actualitzats cada dia per la tasca automàtica.
+ * Abans era l'Amundi Index MSCI World (LU0996182563), que s'ha d'entrar a mà
+ * (amundi.es no deixa descarregar-los): si es descuidava, totes les betes es
+ * calculaven amb una sèrie desfasada sense cap avís.
+ */
+export const MARKET_PROXY_ISIN = 'IE00B4L5Y983';
 
 /**
  * Hipòtesis del CAPM, Sharpe (1964): E(Ri) = Rf + βi × (E(Rm) − Rf).

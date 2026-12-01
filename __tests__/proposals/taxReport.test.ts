@@ -74,6 +74,22 @@ describe('informe fiscal (IRPF)', () => {
     expect(r.years[0]).toMatchObject({ net: -200, estimatedTax: 0 });
   });
 
+  it('ETF: la regla de recompra és de 2 mesos, no d\'un any (art. 33.5.f LIRPF)', () => {
+    const etf = 'iShares Core MSCI World UCITS ETF';
+    const fora = buildTaxReport([
+      tx({ isin: 'E', name: etf, type: 'buy', date: '2024-01-01', quantity: 10, amount: 1000 }),
+      tx({ isin: 'E', name: etf, type: 'sell', date: '2025-03-01', quantity: 10, amount: 800 }),
+      tx({ isin: 'E', name: etf, type: 'buy', date: '2025-06-01', quantity: 10, amount: 790 }),
+    ]);
+    expect(fora.years[0].sales[0]).toMatchObject({ gain: -200, washSale: false });
+    const dins = buildTaxReport([
+      tx({ isin: 'E', name: etf, type: 'buy', date: '2024-01-01', quantity: 10, amount: 1000 }),
+      tx({ isin: 'E', name: etf, type: 'sell', date: '2025-03-01', quantity: 10, amount: 800 }),
+      tx({ isin: 'E', name: etf, type: 'buy', date: '2025-04-15', quantity: 10, amount: 790 }),
+    ]);
+    expect(dins.years[0].sales[0]).toMatchObject({ washSale: true, washSaleWindow: '2 mesos' });
+  });
+
   it('escala de l\'estalvi 2025+', () => {
     expect(savingsTax(10_000)).toBe(1_980);                         // 6.000×19 % + 4.000×21 %
     expect(savingsTax(350_000)).toBe(1_140 + 9_240 + 34_500 + 27_000 + 15_000);
