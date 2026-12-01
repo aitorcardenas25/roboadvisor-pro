@@ -11,6 +11,7 @@ export default function MyDataCard() {
   const [reason, setReason]         = useState('');
   const [state, setState]           = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [notified, setNotified]     = useState(true);
+  const [contact, setContact]       = useState<string | null>(null);
 
   async function requestDeletion() {
     setState('sending');
@@ -22,6 +23,7 @@ export default function MyDataCard() {
       if (!r.ok) throw new Error();
       const j = await r.json();
       setNotified(Boolean(j.notified));
+      if (typeof j.contact === 'string') setContact(j.contact);
       setState('sent');
       setConfirming(false);
     } catch {
@@ -70,12 +72,14 @@ export default function MyDataCard() {
       {state === 'sent' && (
         <p className="text-positive/80 text-sm mt-3" role="status">
           Sol·licitud registrada. Et respondrem en un termini màxim d&apos;un mes.
-          {!notified && <> Si no tens resposta, escriu a <a className="underline" href="mailto:privacitat@factorotc.com">privacitat@factorotc.com</a>.</>}
+          {!notified && (contact
+            ? <> Si no tens resposta, escriu a <a className="underline" href={`mailto:${contact}`}>{contact}</a>.</>
+            : <> Si no tens resposta, escriu a l&apos;adreça de la <a className="underline" href="/privacitat">política de privacitat</a>.</>)}
         </p>
       )}
       {state === 'error' && (
         <p className="text-negative text-sm mt-3" role="alert">
-          No s&apos;ha pogut enviar. Escriu a <a className="underline" href="mailto:privacitat@factorotc.com">privacitat@factorotc.com</a>.
+          No s&apos;ha pogut enviar. Escriu a l&apos;adreça de contacte de la <a className="underline" href="/privacitat">política de privacitat</a>.
         </p>
       )}
     </section>

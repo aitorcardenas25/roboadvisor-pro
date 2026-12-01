@@ -18,10 +18,10 @@ test.describe('Landing page', () => {
     expect(res.headers()['referrer-policy']).toBe('strict-origin-when-cross-origin');
   });
 
-  test('unauthenticated access to /cartera redirects', async ({ page }) => {
-    await page.goto('/cartera');
+  test('unauthenticated access to /client/cartera redirects', async ({ page }) => {
+    await page.goto('/client/cartera');
     // Should redirect to restricted access page or login
-    await expect(page).not.toHaveURL('/cartera');
+    await expect(page).not.toHaveURL(/\/client\/cartera/);
   });
 
   test('unauthenticated access to /admin shows the login, not the dashboard', async ({ page }) => {

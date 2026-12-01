@@ -10,6 +10,7 @@ import { logAuditEvent } from '@/lib/auditLog';
 import { sendDeletionRequestToAdmin } from '@/lib/emails';
 import { rateLimit, rateLimitResponse } from '@/lib/rateLimiter';
 import { isPreviewSession, previewReadOnly } from '@/lib/clientTarget';
+import { privacyContactEmail } from '@/lib/betaConsent';
 
 type S = { user?: { id?: string; email?: string; name?: string; role?: string } } | null;
 
@@ -39,5 +40,5 @@ export async function POST(req: NextRequest) {
   });
   const mail = await sendDeletionRequestToAdmin({ userId, email, name, reason: parsed.data.reason });
 
-  return NextResponse.json({ ok: true, notified: mail.success, requestedAt: new Date().toISOString() });
+  return NextResponse.json({ ok: true, notified: mail.success, contact: privacyContactEmail(), requestedAt: new Date().toISOString() });
 }

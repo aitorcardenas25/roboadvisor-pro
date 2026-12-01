@@ -10,11 +10,25 @@ export const CONSENT_VERSION = 'beta-2026-12-v3';   // v3: explica la proposta d
 
 export interface ConsentSection { title: string; body: string }
 
+/**
+ * Correu on el client exerceix els seus drets RGPD. Abans, si no hi havia
+ * PRIVACY_CONTACT_EMAIL, sortia privacitat@factorotc.com, un domini que no
+ * sabem si rep correus (auditoria 2026-12-01, punt 4). Ara, per ordre:
+ * PRIVACY_CONTACT_EMAIL → ADMIN_EMAIL → GMAIL_USER (la bústia que l'Aitor llegeix).
+ */
+export function privacyContactEmail(env: Record<string, string | undefined> = process.env): string {
+  for (const v of [env.PRIVACY_CONTACT_EMAIL, env.ADMIN_EMAIL, env.GMAIL_USER]) {
+    const e = v?.trim();
+    if (e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return e;
+  }
+  return 'privacitat@factorotc.com';
+}
+
 export function consentText(env: Record<string, string | undefined> = process.env): {
   version: string; title: string; sections: ConsentSection[]; dataLabel: string; surveyLabel: string;
 } {
   const controller = env.PRIVACY_CONTROLLER?.trim() || 'Aitor Cárdenas Castillo, que opera amb el nom FACTOR OTC';
-  const contact    = env.PRIVACY_CONTACT_EMAIL?.trim() || 'privacitat@factorotc.com';
+  const contact    = privacyContactEmail(env);
   const retention  = env.BETA_RETENTION_TEXT?.trim()
     || 'Mentre duri la beta (3 mesos). Si no continues, les esborrem en acabar-la.';
   return {
