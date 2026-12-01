@@ -17,8 +17,8 @@ export const STEP_TEXT: Record<StepId, { title: string; body: string }> = {
       + 'Si ja tens fons o ETF, hi afegeixes també què tens i on. Si una dada no la saps, deixa-la en blanc.',
   },
   proposta: {
-    title: 'El teu assessor prepara una proposta',
-    body: 'Amb les teves dades, l\'assessor revisa el pressupost i el fons d\'emergència i et prepara una proposta de cartera. '
+    title: 'Preparem una proposta de treball',
+    body: 'Amb les teves dades, l\'Aitor revisa el pressupost i el fons d\'emergència i et prepara una proposta de cartera. '
       + 'Te l\'explica abans que decideixis res: tu tries si l\'apliques o no.',
   },
   seguiment: {

@@ -8,7 +8,7 @@ describe('consentText', () => {
     for (const k of ['Qui és el responsable', 'Per a què', 'Base legal', 'Qui més hi té accés', 'Quant de temps', 'Els teus drets']) {
       expect(titles.some(x => x.startsWith(k))).toBe(true);
     }
-    expect(t.sections.map(s => s.body).join(' ')).toContain('No és assessorament financer');
+    expect(t.sections.map(s => s.body).join(' ')).toContain('no és assessorament financer regulat');
     expect(t.version).toBe(CONSENT_VERSION);
   });
 

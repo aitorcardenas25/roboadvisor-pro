@@ -126,7 +126,7 @@ export async function sendReportReady(to: string, name: string, username?: strin
   const subject = 'El teu informe inicial ja està llest';
   const first = esc(name.split(' ')[0] || name);
   const body = `${h2(`Hola, ${first}`)}
-    ${p_('El teu assessor t\'ha preparat l\'informe inicial: la foto de la teva situació, els teus objectius i la proposta de cartera.')}
+    ${p_('L\'Aitor t\'ha preparat l\'informe inicial: la foto de la teva situació, els teus objectius i la proposta de cartera.')}
     ${p_('A partir d\'ara també tens accés a tot el teu portal.')}
     ${button(portalLink('/client/informe-inicial', username), 'Veure l\'informe')}
     ${accessHint(username)}
@@ -170,7 +170,7 @@ export async function sendMonthlyReportAvailable(to: string, name: string, perio
   const subject = `El teu informe mensual ja és disponible (${period})`;
   const first = esc(name.split(' ')[0] || name);
   const body = `${h2(`Hola, ${first}`)}
-    ${p_(`Ja tens l'informe mensual (<strong>${esc(period)}</strong>): quant val la teva cartera, com ha anat el mes i el comentari del teu assessor.`)}
+    ${p_(`Ja tens l'informe mensual (<strong>${esc(period)}</strong>): quant val la teva cartera, com ha anat el mes i el comentari de l'Aitor.`)}
     ${button(portalLink('/client/cartera', username), 'Veure l\'informe')}
     ${accessHint(username)}
     ${small('Si tens cap pregunta sobre l\'informe, respon a aquest correu.')}`;

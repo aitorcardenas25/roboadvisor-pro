@@ -4,6 +4,7 @@
 // POST → { action: 'approve', id } | { action: 'share', id } (el client el veu a partir d'aquí) | { action: 'suggest', profile, ... } | { action: 'fromHoldings' }
 //        | { action: 'apply', id, date, amount, broker, dryRun? } (versió aprovada → cartera activa: primera inversió o reestructuració)
 import { NextRequest, NextResponse } from 'next/server';
+import { personalProposalsEnabled } from '@/lib/featureFlags';
 import { getServerSession } from 'next-auth';
 import { z } from 'zod';
 import { authOptions } from '@/lib/authOptions';
@@ -155,6 +156,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (body.action === 'suggest') {
     return NextResponse.json({ items: suggestItems(body.profile, await getNavPerformanceMap()) });
+  }
+
+  if ((body.action === 'share' || body.action === 'notify') && !personalProposalsEnabled()) {
+    return NextResponse.json({ error: 'Mode descriptiu activat (NEXT_PUBLIC_ENABLE_RECOMMENDATIONS=false): les propostes no es poden enviar als clients.' }, { status: 403 });
   }
 
   if (body.action === 'share' || body.action === 'notify') {

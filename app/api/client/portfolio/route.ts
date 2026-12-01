@@ -9,6 +9,7 @@ import { sameMix, simulateWindows, type MixHistory, type MixWeight } from '@/lib
 import type { ClientPortfolio } from '@/lib/clientPortfolios';
 import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 import { getProposals, type ClientProposal } from '@/lib/proposals';
+import { personalProposalsEnabled } from '@/lib/featureFlags';
 
 interface MixResult {
   history: Record<string, MixHistory | null> | null;
@@ -72,7 +73,7 @@ export async function GET() {
   }
   // Última proposta enviada al client (per comparar-la i pel perfil)
   let proposal: ClientProposal | undefined;
-  try { proposal = (await getProposals(userId)).find(p => p.status === 'approved' && !!p.sharedAt); }
+  try { proposal = personalProposalsEnabled() ? (await getProposals(userId)).find(p => p.status === 'approved' && !!p.sharedAt) : undefined; }
   catch { proposal = undefined; }
   // Simulació: la composició d'avui (i la de la proposta) als últims 1, 3, 5 i 10 anys
   let history: Record<string, MixHistory | null> | null = null;

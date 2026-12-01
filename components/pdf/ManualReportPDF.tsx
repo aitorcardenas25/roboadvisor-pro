@@ -803,7 +803,7 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
 
         <View style={[S.divider, { marginVertical: 10 }]} />
 
-        <Text style={S.subTag}>Recomanacions operatives</Text>
+        <Text style={S.subTag}>Bones pràctiques generals</Text>
         <View style={{ flexDirection: 'row', gap: 14 }}>
           {[
             [
@@ -813,7 +813,7 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
             ],
             [
               ['Rebalanceig anual', 'Revisar la cartera un cop l\'any o si un actiu desvia més de 10 punts del pes objectiu.'],
-              ['Revisió del perfil', 'Actualitzar el qüestionari MiFID II davant de canvis en la situació financera o els objectius.'],
+              ['Revisió del perfil', 'Tornar a omplir les dades si canvia la situació financera o els objectius.'],
               ['Fiscalitat', 'Planificar el moment de materialitzar guanys i pèrdues per compensar en la declaració.'],
             ],
           ].map((col, ci) => (
@@ -860,7 +860,7 @@ function InvestorProfilePage({ d }: { d: ManualPortfolioInput }) {
         <SectionTitle
           tag="Perfil d'Inversor"
           title="Perfil de risc"
-          intro="Perfil assignat per l'assessor a partir de la conversa amb el client i de les dades que ha facilitat."
+          intro="Perfil acordat amb tu a partir de la conversa i de les dades que has facilitat."
         />
 
         {/* No s'hi mostra cap puntuació: abans hi sortien valors fixos per perfil
@@ -873,7 +873,7 @@ function InvestorProfilePage({ d }: { d: ManualPortfolioInput }) {
         {d.adminNote ? (
           // Text lliure de l'assessor (fins a 5.000 caràcters): ha de poder continuar a la pàgina següent
           <View style={S.legalBox}>
-            <Text style={[S.legalText, S.bold, { marginBottom: 3 }]} minPresenceAhead={20}>Nota de l&apos;assessor</Text>
+            <Text style={[S.legalText, S.bold, { marginBottom: 3 }]} minPresenceAhead={20}>Nota de l&apos;Aitor</Text>
             <Text style={S.legalText}>{d.adminNote}</Text>
           </View>
         ) : null}
@@ -1193,30 +1193,28 @@ function IPSPage({ d }: { d: ManualPortfolioInput }) {
     { num: '1', title: "Objectius d'inversió",
       body: `Assolir el creixement patrimonial necessari per a l'objectiu "${d.objective}" en un horitzó de ${d.horizon} anys. Capital inicial: ${fEur(d.initialAmount)}. Aportació mensual: ${fEur(d.monthlyAmount)}. Rendiment net esperat: ${fPct(c.nr)} anual.` },
     { num: '2', title: 'Restriccions i limitacions',
-      body: `Perfil: ${profileLabel}. Restriccions d'assignació: RV ${cn.rvMin}–${cn.rvMax} %, RF ${cn.rfMin}–${cn.rfMax} %. Cap actiu supera el 50 % de la cartera. TER màxim ponderat: 1,50 % anual. Sense exposició a derivats d'alt palanquejament.` },
+      body: `Perfil: ${profileLabel}. Restriccions d'assignació: RV ${cn.rvMin}–${cn.rvMax} %, RF ${cn.rfMin}–${cn.rfMax} %. Sense derivats amb palanquejament.` },
     { num: '3', title: "Estratègia d'assignació d'actius",
       body: `Estratègia de compra i manteniment (Buy & Hold) amb rebalanceig anual. Assignació actual: renda variable ${fW(c.rvPct)}, renda fixa ${fW(c.rfPct)}${c.cashPct > 0.05 ? `, altres actius ${fW(c.cashPct)}` : ''}; gestió passiva ${fW(c.alloc.passive)} i activa ${fW(c.alloc.active)}. Diversificació geogràfica global amb exposició principal a mercats desenvolupats.` },
     { num: '4', title: 'Criteris de selecció de productes',
-      body: `Prioritat a fons indexats de baix cost (ETF / UCITS). TER < 0,50 % preferible. SRRI adequat al perfil. ISIN registrat a la CNMV o entitat reguladora equivalent. Disponibilitat a la plataforma declarada per l'inversor.` },
+      body: `Prioritat a fons indexats de baix cost (ETF / UCITS). TER < 0,50 % preferible. SRRI adequat al perfil. Fons registrats a la CNMV per comercialitzar-se a Espanya. Disponibles a la plataforma que fas servir.` },
     { num: '5', title: 'Política de rebalanceig',
       body: `Rebalanceig mínim anual o quan qualsevol actiu desviï >= 10 punts percentuals del pes objectiu. Mètode: compra selectiva via aportació mensual (eficient fiscalment) i venda parcial quan calgui. Documentar cada rebalanceig.` },
     { num: '6', title: 'Benchmark de referència',
       body: `Índex de referència: ${benchName} (retorn esperat: ${fPct(c.benchR)} anual). Diferència esperada de la cartera, neta de costos: ${fPct(c.alpha, true)}. ${c.allCapm ? 'Tots dos rendiments esperats surten del mateix model CAPM.' : `El benchmark es calcula amb CAPM; la cartera, amb base ${c.basisLabel}.`} Objectiu: superar o igualar el benchmark net de costos en horitzons >= 5 anys.` },
-    { num: '7', title: 'Criteris ESG / sostenibilitat',
-      body: `Incorporar filtratge negatiu per a sectors controvertits (armament, tabac, combustibles fòssils) quan hi hagi alternatives de cost similar. Preferència per fons Art. 8 SFDR o superior sempre que el cost no excedeixi 0,20 % de TER addicional.` },
-    { num: '8', title: 'Govern, revisió i documentació',
-      body: `Revisió integral anual del pla. Actualització del qüestionari MiFID II si canvia la situació financera, laboral o els objectius. Custòdia d'aquest IPS a l'expedient del client. Vigència: fins a la propera revisió anual o canvi de perfil.` },
+    { num: '7', title: 'Govern, revisió i documentació',
+      body: `Revisió integral anual del pla. Cal tornar a revisar les dades si canvia la situació financera, laboral o els objectius. Vigència: fins a la propera revisió anual o canvi de perfil.` },
   ];
 
   return (
     <Page size="A4" style={S.page}>
-      <Header section="IPS — Política d'Inversió" client={d.clientName} />
+      <Header section="Pla d'inversió" client={d.clientName} />
       <Footer />
       <View style={S.body}>
         <SectionTitle
-          tag="IPS — Investment Policy Statement"
-          title="Declaració de Política d'Inversió"
-          intro="Document formal que recull els objectius, les restriccions i l'estratègia d'inversió del client d'acord amb la Directiva MiFID II (Art. 54 del Reglament Delegat 2017/565)."
+          tag="Pla d'inversió"
+          title="Pla d'inversió de treball"
+          intro="Resum dels objectius, els límits i la manera de seguir la cartera que hem parlat. És un document de treball orientatiu: la decisió d'invertir és teva."
         />
 
         {sections.map((sec, i) => (
@@ -1233,9 +1231,9 @@ function IPSPage({ d }: { d: ManualPortfolioInput }) {
         ))}
 
         <View style={[S.legalBox, { marginTop: 6 }]} wrap={false}>
-          <Text style={[S.legalText, S.bold, { marginBottom: 2 }]}>Declaració de conformitat</Text>
+          <Text style={[S.legalText, S.bold, { marginBottom: 2 }]}>Què vol dir aquest pla</Text>
           <Text style={S.legalText}>
-            Aquest document ha estat elaborat per l&apos;equip assessor de Factor OTC, revisat i acceptat pel client. Constitueix la base de totes les decisions d&apos;inversió posteriors mentre estigui en vigor. Qualsevol canvi substancial en la situació financera del client invalidarà el present IPS i requerirà revisió.
+            Aquest pla resumeix el que hem parlat. No és un contracte ni assessorament financer regulat: Factor OTC no és una entitat autoritzada per la CNMV. Si la teva situació canvia, el pla s&apos;ha de revisar.
           </Text>
         </View>
       </View>
@@ -1261,12 +1259,12 @@ function SuitabilityPage({ d }: { d: ManualPortfolioInput }) {
 
   return (
     <Page size="A4" style={S.page}>
-      <Header section="Suitability MiFID II" client={d.clientName} />
+      <Header section="Encaix amb el perfil" client={d.clientName} />
       <Footer />
       <View style={S.body}>
         <SectionTitle
-          tag="Suitability — MiFID II"
-          title="Adequació dels instruments al perfil"
+          tag="Encaix amb el perfil"
+          title="Encaix de cada fons amb el teu perfil"
           intro="Contrast del nivell de risc de cada instrument amb la tolerància del perfil declarat i posició de la cartera en l'espai risc–rendiment."
         />
 
@@ -1660,7 +1658,7 @@ function ConclusionPage({ d }: { d: ManualPortfolioInput }) {
   const monitoring = [
     ['Revisió mensual', 'Verificar l\'aportació automàtica i els ingressos. Actualitzar davant de canvis laborals.'],
     ['Revisió trimestral', 'Controlar la desviació dels pesos objectiu. Actuar si la desviació supera el 5 %.'],
-    ['Revisió anual', 'Rebalanceig formal, actualització del qüestionari MiFID II, revisió de l\'IPS i fiscalitat.'],
+    ['Revisió anual', 'Rebalanceig, revisió de les teves dades, del pla d\'inversió i de la fiscalitat.'],
     ['Revisió extraordinària', 'Canvi laboral, herència, compra d\'immoble o canvi d\'objectiu vital.'],
   ];
 
@@ -1709,7 +1707,7 @@ function ConclusionPage({ d }: { d: ManualPortfolioInput }) {
             La cartera dissenyada per a {d.clientName} és coherent amb el perfil {profileLabel} i l&apos;objectiu &quot;{d.objective}&quot;. Amb un rendiment net estimat del {fPct(c.nr)} anual, l&apos;escenari central (mediana) assoleix {fEur(c.p50)} en {d.horizon} anys sobre un capital aportat de {fEur(c.totalInvested)}.
           </Text>
           <Text style={S.body2}>
-            El Sharpe Ratio de {fNum(c.sharpe, 2)} i l&apos;alfa de {fPct(c.alpha, true)} enfront del benchmark indiquen una relació risc–rendiment {c.sharpe >= 0.5 ? 'positiva i competitiva' : 'adequada al perfil'}. Es recomana seguir el pla de seguiment establert a l&apos;IPS i revisar-lo anualment.
+            El Sharpe Ratio de {fNum(c.sharpe, 2)} i l&apos;alfa de {fPct(c.alpha, true)} enfront del benchmark indiquen una relació risc–rendiment {c.sharpe >= 0.5 ? 'positiva i competitiva' : 'adequada al perfil'}. El pla de seguiment preveu revisar-ho un cop l&apos;any.
           </Text>
         </View>
       </View>
@@ -1824,7 +1822,7 @@ function MethodologyPage({ d, generatedAt }: { d: ManualPortfolioInput; generate
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 18, paddingTop: 10, borderTopWidth: 0.5, borderTopColor: C.line }}>
           <View>
             <Text style={{ fontSize: 8, fontFamily: 'Helvetica-Bold', color: C.ink, letterSpacing: 1.5 }}>FACTOR OTC</Text>
-            <Text style={{ fontSize: 7, color: C.mutedLt, marginTop: 2 }}>Assessorament patrimonial · Catalunya</Text>
+            <Text style={{ fontSize: 7, color: C.mutedLt, marginTop: 2 }}>Eina d&apos;ordre financer · Beta privada</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={{ fontSize: 7, color: C.muted }}>Client: {d.clientName}</Text>

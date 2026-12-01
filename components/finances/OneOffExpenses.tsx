@@ -152,7 +152,7 @@ export default function OneOffExpenses({ endpoint, data, onChange, audience = 'c
                 <p className="text-ink truncate">{x.description}</p>
                 <p className="text-ink-muted text-xs">
                   {new Date(x.date).toLocaleDateString('ca-ES')} · {EXPENSE_CATEGORIES[x.category] ?? x.category}
-                  {x.deducted > 0 ? ` · restat de l'estalvi` : ''}{x.addedBy === 'admin' ? ' · entrat per l\'assessor' : ''}
+                  {x.deducted > 0 ? ` · restat de l'estalvi` : ''}{x.addedBy === 'admin' ? ' · entrat per Factor OTC' : ''}
                 </p>
               </div>
               <div className="flex items-center gap-3 flex-shrink-0">

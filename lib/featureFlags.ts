@@ -15,6 +15,18 @@
 export const RECOMMENDATIONS_ENABLED =
   process.env.NEXT_PUBLIC_ENABLE_RECOMMENDATIONS !== 'false';
 
+/**
+ * Propostes personals de fons al client (proposta, informe inicial, comparació
+ * cartera vs proposta). Amb NEXT_PUBLIC_ENABLE_RECOMMENDATIONS=false l'app passa
+ * a l'opció A del dossier per a l'advocat (només descriptiva): el client no veu
+ * cap proposta ni informe inicial, el portal no queda bloquejat esperant-lo i
+ * l'admin no en pot enviar. Es llegeix a cada crida perquè els tests (i el
+ * servidor) vegin el valor actual; al navegador Next.js el substitueix en compilar.
+ */
+export function personalProposalsEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_RECOMMENDATIONS !== 'false';
+}
+
 // ── Beta tancada (decisió 2026-11-18) ─────────────────────────────────────────
 // Durant la beta només es veu el flux principal: Excel del client → proposta →
 // cartera amb preus oficials → informes. La resta (notícies, newsletter, accions,

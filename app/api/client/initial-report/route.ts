@@ -8,6 +8,7 @@ import { recordActivity } from '@/lib/betaActivity';
 import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 import { getFundDrawdowns } from '@/lib/fundNavs';
 import type { FundDrawdowns } from '@/lib/drawdowns';
+import { personalProposalsEnabled } from '@/lib/featureFlags';
 
 /** Sense els camps interns de l'assessor (qui l'ha aprovat, revisió d'idoneïtat). */
 function clientView(p: ClientProposal) {
@@ -29,7 +30,8 @@ export async function GET(req: Request) {
   try {
     const [lead, proposals] = await Promise.all([findLeadForUser(u.id, u.email ?? null), getProposals(u.id)]);
     // El client només veu les versions aprovades que l'assessor li ha enviat
-    const approved = proposals.filter(p => p.status === 'approved' && !!p.sharedAt);
+    // Mode descriptiu (NEXT_PUBLIC_ENABLE_RECOMMENDATIONS=false): cap proposta arriba al client
+    const approved = personalProposalsEnabled() ? proposals.filter(p => p.status === 'approved' && !!p.sharedAt) : [];
     if (summary) {
       return NextResponse.json({
         versions: approved.map(p => ({ version: p.version, sharedAt: p.sharedAt, appliedAt: p.appliedAt })),

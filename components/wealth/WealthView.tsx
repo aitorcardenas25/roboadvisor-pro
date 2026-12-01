@@ -36,14 +36,14 @@ const SOURCE_TEXT: Record<WealthLine['source'], string> = {
   'preus-oficials':    'Valor liquidatiu oficial',
   'preu-mercat':       'Preu de mercat del dia',
   'declarat-client':   'Valor que has entrat',
-  'declarat-assessor': 'Valor entrat per l\'assessor',
+  'declarat-assessor': 'Valor entrat per Factor OTC',
   'questionari':       'De les teves dades',
 };
 const SOURCE_TEXT_ADMIN: Record<WealthLine['source'], string> = {
   'preus-oficials':    'VL oficial',
   'preu-mercat':       'Preu de mercat (tancament diari)',
   'declarat-client':   'Entrat pel client',
-  'declarat-assessor': 'Entrat per l\'assessor',
+  'declarat-assessor': 'Entrat per Factor OTC',
   'questionari':       'Qüestionari / Excel',
 };
 

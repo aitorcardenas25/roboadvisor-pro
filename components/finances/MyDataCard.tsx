@@ -48,7 +48,7 @@ export default function MyDataCard() {
       {confirming && (
         <div className="mt-4 space-y-3">
           <p className="text-ink-soft text-sm">
-            L&apos;assessor rebrà la sol·licitud i et respondrà en un termini màxim d&apos;un mes. Si alguna llei obliga
+            L&apos;Aitor rebrà la sol·licitud i et respondrà en un termini màxim d&apos;un mes. Si alguna llei obliga
             a conservar part de les dades, t&apos;ho explicarà. Un cop esborrades, no es poden recuperar.
           </p>
           <label className="block">
