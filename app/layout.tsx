@@ -10,12 +10,13 @@ const plex      = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '60
 const plexMono  = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'Factor OTC — Assessorament Financer Independent',
-  description: 'Assessorament financer independent per a inversors minoristes. Informe inicial, seguiment de cartera i subscripció mensual. Catalunya.',
-  robots: { index: true, follow: true },
+  title: 'Factor OTC — Les teves finances i inversions, en un sol lloc',
+  description: "Beta privada per invitació. Consolida el teu patrimoni i segueix la rendibilitat real dels teus fons amb dades oficials. No és un servei d'assessorament financer regulat.",
+  // Beta tancada: que no surti a Google fins al llançament.
+  robots: { index: false, follow: false },
   openGraph: {
-    title: 'Factor OTC — Assessorament Financer Independent',
-    description: 'Assessorament financer per a inversors minoristes a Catalunya. Informe inicial 20€, seguiment mensual de cartera.',
+    title: 'Factor OTC — Les teves finances i inversions, en un sol lloc',
+    description: "Beta privada per invitació. Consolida el teu patrimoni i segueix la rendibilitat real dels teus fons amb dades oficials. No és un servei d'assessorament financer regulat.",
     type: 'website',
     locale: 'ca_ES',
     siteName: 'Factor OTC',
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary',
     title: 'Factor OTC',
-    description: 'Assessorament financer independent per a inversors minoristes.',
+    description: "Beta privada per invitació. Consolida el teu patrimoni i segueix la rendibilitat real dels teus fons amb dades oficials. No és un servei d'assessorament financer regulat.",
   },
   manifest: '/manifest.json',
   appleWebApp: {
