@@ -7,6 +7,7 @@ import type { ManualPortfolioInput, ManualAsset } from '@/lib/manualReport';
 import { capmReturn, CAPM_ASSUMPTIONS } from '@/lib/navMath';
 import { EQUITY_LIMITS, MAX_AVG_SRRI, equityLimitIssue, type ProposalProfile } from '@/lib/proposalMath';
 import { projectScenarios, arithmeticFromGeometric } from '@/lib/scenarioProjection';
+import { emergencyFund } from '@/lib/budget';
 import { DRAWDOWN_DISCLAIMER, dateLabel, fallLabel, frequencyLabel, recoveryLabel, type FundDrawdowns } from '@/lib/drawdowns';
 import { allocationBreakdown, allocationNote, assetTypeLabel, classifyFund, managementLabel } from '@/lib/fundClassification';
 import { exposureBreakdown, exposureNote, asOfLabel, REGIONS, SECTORS, SIZES, REGION_LABEL, SECTOR_LABEL, SIZE_LABEL, type ExposureBreakdown } from '@/lib/fundExposure';
@@ -257,18 +258,26 @@ function compute(d: ManualPortfolioInput) {
   // ── Balanç patrimonial (camps opcionals) ─────────────────────────────────
   const hasPatrimoni = d.patrimoni != null && d.patrimoni > 0;
   const hasDeutes    = d.deutes != null && d.deutes > 0;
-  const hasFons      = d.fondEmergencia != null && d.fondEmergencia > 0;
   const patrimoni    = d.patrimoni ?? 0;
   const deutes       = d.deutes ?? 0;
   const patrimoniNet = patrimoni - deutes;
   const debtRatioPct = hasPatrimoni ? (deutes / patrimoni) * 100 : null;
-  const fonsEmergencia   = d.fondEmergencia ?? 0;
-  const efundTarget      = expenses * 6;
-  const efundMonthsCov   = hasFons && expenses > 0 ? fonsEmergencia / expenses : null;
-  const capitalDisponible = d.initialAmount;
+  // Fons d'emergència: una sola fórmula a tot l'informe i a l'app (lib/budget.ts → emergencyFund).
+  // Actual = estalvi líquid declarat; objectiu = despeses × 6 o 12 mesos segons la feina.
+  // El capital inicial a invertir NO és liquiditat del coixí: abans es barrejaven.
+  // Només amb despeses reals: amb despeses estimades no es calcula cap coixí.
+  const ef = d.monthlyExpenses ? emergencyFund(d.monthlyExpenses, d.fondEmergencia, d.employmentType) : null;
+  const hasFons          = ef?.current != null;
+  const fonsEmergencia   = ef?.current ?? 0;
+  const efundTarget      = ef?.targetAmount ?? 0;
+  const efundMonths      = ef?.monthsTarget ?? 6;
+  const efundMonthsCov   = ef?.monthsCovered ?? null;
+  const capitalInicial   = d.initialAmount;
+  // Si el capital inicial surt de l'estalvi, el coixí que queda (pot no ser així: avís, no supòsit).
+  const fonsDespresInvertir = hasFons && capitalInicial > 0 ? Math.max(0, fonsEmergencia - capitalInicial) : null;
   const objectiuAmount    = d.objectiuAmount ?? 0;
   const invertibleWealthPct = hasPatrimoni ? (d.initialAmount / patrimoni) * 100 : null;
-  const mesosAutonomia = expenses > 0 ? (hasFons ? fonsEmergencia : d.initialAmount) / expenses : 0;
+  const mesosAutonomia = efundMonthsCov;
 
   // ── Projecció ────────────────────────────────────────────────────────────
   const totalInvested = d.initialAmount + d.monthlyAmount * d.horizon * 12;
@@ -306,7 +315,7 @@ function compute(d: ManualPortfolioInput) {
     annualIncome, annualExpenses, monthlySavings, annualSavings, annualInvest,
     expenseRatioPct, savingsRatePct, investRatePct,
     hasPatrimoni, hasDeutes, hasFons, patrimoni, deutes, patrimoniNet, debtRatioPct,
-    fonsEmergencia, efundTarget, efundMonthsCov, capitalDisponible,
+    fonsEmergencia, efundTarget, efundMonths, efundMonthsCov, capitalInicial, fonsDespresInvertir,
     objectiuAmount, goalRef, invertibleWealthPct, mesosAutonomia,
     totalInvested, r10, r50, r90, p10, p50, p90, wealthMult, sc,
     sharpe, var95, maxDD, benchR, alpha, basisLabel, allCapm: marks.length > 0 && capmCount === marks.length,
@@ -496,8 +505,10 @@ function ExecutivePage({ d }: { d: ManualPortfolioInput }) {
   const pillars = [
     { label: 'VIURE', sub: 'Necessitats corrents', value: `${fEur(c.expenses)} / mes`,
       desc: `Despeses habituals cobertes per uns ingressos nets de ${fEur(c.income)} / mes.` },
-    { label: 'PROTEGIR', sub: "Fons d'emergència", value: fEur(c.efundTarget),
-      desc: `Coixí objectiu equivalent a 6 mesos de despeses. Marge mensual disponible: ${fEur(c.surplus)}.` },
+    { label: 'PROTEGIR', sub: "Fons d'emergència", value: c.hasFons ? `${fEur(c.fonsEmergencia)} de ${fEur(c.efundTarget)}` : fEur(c.efundTarget),
+      desc: c.hasFons
+        ? `Estalvi líquid actual: ${fNum(c.efundMonthsCov ?? 0, 1)} mesos de despeses. Objectiu: ${c.efundMonths} mesos (${fEur(c.efundTarget)}). Marge mensual disponible: ${fEur(c.surplus)}.`
+        : `Coixí objectiu: ${c.efundMonths} mesos de despeses. Falta saber quant estalvi líquid hi ha. Marge mensual disponible: ${fEur(c.surplus)}.` },
     { label: 'CRÉIXER', sub: 'Inversió sistemàtica', value: `${fEur(d.monthlyAmount)} / mes`,
       desc: `Aportació recurrent durant ${d.horizon} anys. Capital total aportat: ${fEur(c.totalInvested)}.` },
   ];
@@ -681,13 +692,16 @@ function FinancialProfilePage({ d }: { d: ManualPortfolioInput }) {
             <DataRow label="Patrimoni brut / actius" value={fEur(c.patrimoni)} missing={!c.hasPatrimoni} />
             <DataRow label="Deutes / passius" value={fEur(-c.deutes)} missing={!c.hasDeutes} />
             <DataRow label="Patrimoni net" value={fEur(c.patrimoniNet)} missing={!c.hasPatrimoni} strong />
-            <DataRow label="Liquiditat / capital per invertir" value={fEur(c.capitalDisponible)} strong />
             <DataRow
-              label="Fons d'emergència"
-              value={c.hasFons ? `${fEur(c.fonsEmergencia)} · ${fNum(c.efundMonthsCov ?? 0, 0)} mesos` : undefined}
+              label="Estalvi líquid (fons d'emergència)"
+              value={c.hasFons ? `${fEur(c.fonsEmergencia)} · ${fNum(c.efundMonthsCov ?? 0, 1)} mesos` : undefined}
               missing={!c.hasFons}
             />
-            {!c.hasFons && <Text style={[S.body2, { fontSize: 7, marginTop: 3 }]}>Objectiu recomanat: {fEur(c.efundTarget)} (6 mesos de despeses).</Text>}
+            <DataRow label="Objectiu del fons d'emergència" value={c.efundTarget > 0 ? `${fEur(c.efundTarget)} · ${c.efundMonths} mesos` : undefined} missing={!(c.efundTarget > 0)} />
+            <DataRow label="Capital inicial a invertir" value={fEur(c.capitalInicial)} strong />
+            {c.fonsDespresInvertir != null && c.fonsDespresInvertir < c.efundTarget && (
+              <Text style={[S.body2, { fontSize: 7, marginTop: 3 }]}>Si el capital inicial surt d&apos;aquest estalvi, el coixí es queda en {fEur(c.fonsDespresInvertir)}, per sota de l&apos;objectiu.</Text>
+            )}
           </View>
           <View style={{ flex: 1 }}>
             <Text style={S.subTag}>Objectiu i horitzó</Text>
@@ -700,7 +714,7 @@ function FinancialProfilePage({ d }: { d: ManualPortfolioInput }) {
               value={c.invertibleWealthPct != null ? fPct(c.invertibleWealthPct) : undefined}
               missing={c.invertibleWealthPct == null}
             />
-            <DataRow label="Autonomia amb la liquiditat actual" value={`${fNum(c.mesosAutonomia, 0)} mesos de despeses`} />
+            <DataRow label="Autonomia amb l'estalvi líquid" value={c.mesosAutonomia != null ? `${fNum(c.mesosAutonomia, 1)} mesos de despeses` : undefined} missing={c.mesosAutonomia == null} />
           </View>
         </View>
         {/* Objectius que el client va escriure (Excel o formulari): són la foto inicial del pla */}
@@ -726,7 +740,8 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
   const savingsVerdict = c.savingsRatePct >= 20 ? 'sòlida' : c.savingsRatePct >= 10 ? 'adequada' : 'millorable';
   const effortVerdict  = c.expenseRatioPct <= 50 ? 'lleugera' : c.expenseRatioPct <= 65 ? 'moderada' : 'exigent';
   const debtVerdict    = c.debtRatioPct == null ? null : c.debtRatioPct <= 30 ? 'baix' : c.debtRatioPct <= 50 ? 'moderat' : 'elevat';
-  const liqVerdict     = c.mesosAutonomia >= 6 ? 'sòlida' : c.mesosAutonomia >= 3 ? 'ajustada' : 'feble';
+  const autonomia      = c.mesosAutonomia;
+  const liqVerdict     = autonomia == null ? null : autonomia >= c.efundMonths ? 'sòlida' : autonomia >= 3 ? 'ajustada' : 'feble';
 
   const kpis = [
     { label: "Taxa d'estalvi", value: fPct(c.savingsRatePct), sub: 'estalvi / ingressos',
@@ -735,8 +750,8 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
       tone: (c.expenseRatioPct <= 65 ? 'pos' : 'neg') as Tone },
     { label: 'Endeutament', value: c.debtRatioPct != null ? fPct(c.debtRatioPct) : 'n/d', sub: 'deutes / patrimoni',
       tone: (c.debtRatioPct == null ? 'neutral' : c.debtRatioPct <= 40 ? 'pos' : 'neg') as Tone },
-    { label: 'Autonomia', value: `${fNum(c.mesosAutonomia, 0)} mesos`, sub: 'coberts sense ingressos',
-      tone: (c.mesosAutonomia >= 6 ? 'pos' : 'neutral') as Tone },
+    { label: 'Autonomia', value: autonomia != null ? `${fNum(autonomia, 1)} mesos` : 'n/d', sub: 'coberts sense ingressos',
+      tone: (autonomia != null && autonomia >= c.efundMonths ? 'pos' : 'neutral') as Tone },
     { label: "Marge d'inversió", value: `${fEur(c.surplus)} / mes`, sub: "després d'invertir",
       tone: (c.surplus >= 0 ? 'pos' : 'neg') as Tone },
     { label: 'Rendiment net', value: fPct(c.nr), sub: c.terKnown ? 'anual, net de costos' : 'sense descomptar el TER d\'algun fons', accent: true },
@@ -771,7 +786,11 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
             El client destina el <Text style={S.bold}>{fPct(c.expenseRatioPct)}</Text> dels ingressos a despeses habituals —una càrrega <Text style={S.bold}>{effortVerdict}</Text>— i reté una capacitat d&apos;estalvi del <Text style={S.bold}>{fPct(c.savingsRatePct)}</Text> (<Text style={S.bold}>{savingsVerdict}</Text>), de la qual {fEur(d.monthlyAmount)} mensuals ({fPct(c.investRatePct)} dels ingressos) es canalitzen a la inversió sistemàtica.
           </Text>
           <Text style={S.body1}>
-            La liquiditat cobreix <Text style={S.bold}>{fNum(c.mesosAutonomia, 0)} mesos</Text> de despeses sense ingressos (posició <Text style={S.bold}>{liqVerdict}</Text>{c.mesosAutonomia < 6 ? `; convé reforçar el coixí fins als ${fEur(c.efundTarget)}` : ''}).
+            {autonomia != null
+              ? <>L&apos;estalvi líquid ({fEur(c.fonsEmergencia)}) cobreix <Text style={S.bold}>{fNum(autonomia, 1)} mesos</Text> de despeses sense ingressos (posició <Text style={S.bold}>{liqVerdict}</Text>{autonomia < c.efundMonths ? `; convé reforçar el coixí fins als ${fEur(c.efundTarget)} (${c.efundMonths} mesos)` : ''}).</>
+              : c.efundTarget > 0
+                ? <>No s&apos;ha indicat l&apos;estalvi líquid: el coixí objectiu és de {fEur(c.efundTarget)} ({c.efundMonths} mesos de despeses).</>
+                : <>Sense despeses reals declarades, el fons d&apos;emergència encara no es pot calcular.</>}
             {debtVerdict
               ? ` L'endeutament sobre patrimoni és del ${fPct(c.debtRatioPct as number)} (${debtVerdict}), amb un patrimoni net de ${fEur(c.patrimoniNet)}. `
               : ' No s\'han facilitat dades de patrimoni ni deutes: el diagnòstic patrimonial queda pendent. '}
@@ -787,7 +806,7 @@ function DiagnosticsPage({ d }: { d: ManualPortfolioInput }) {
         <View style={{ flexDirection: 'row', gap: 14 }}>
           {[
             [
-              ["Fons d'emergència", `Mantenir ${fEur(c.efundTarget)} en compte remunerat o fons monetari (6 mesos de despeses).`],
+              ["Fons d'emergència", c.efundTarget > 0 ? `Mantenir ${fEur(c.efundTarget)} en compte remunerat o fons monetari (${c.efundMonths} mesos de despeses).` : 'Mantenir entre 6 i 12 mesos de despeses en compte remunerat o fons monetari.'],
               ['Coixí de liquiditat', 'No invertir el 100% del patrimoni; conservar un 10–15% accessible en tot moment.'],
               ['Automatització', 'Configurar l\'aportació mensual automàtica per neutralitzar biaixos de comportament (DCA).'],
             ],

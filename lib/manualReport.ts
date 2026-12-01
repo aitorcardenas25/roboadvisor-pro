@@ -35,7 +35,10 @@ export interface ManualPortfolioInput {
   monthlyExpenses?: number;
   deutes?:          number;
   patrimoni?:       number;
+  /** Estalvi líquid declarat pel client (currentSavings): és el fons d'emergència actual. */
   fondEmergencia?:  number;
+  /** Situació laboral: decideix si el coixí objectiu és de 6 o 12 mesos (lib/budget.ts). */
+  employmentType?:  string;
   objectiuAmount?:  number;
   /** Objectius escrits pel client (Excel o formulari), tal com estan a les seves dades. */
   goals?:           { horizon?: string; description: string; amount?: number; targetYear?: number }[];
