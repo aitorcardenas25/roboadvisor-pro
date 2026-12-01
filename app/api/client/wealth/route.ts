@@ -9,7 +9,7 @@ import { buildWealthForUser, addWealthItemForUser, updateWealthItemForUser, remo
 import { getConsent } from '@/lib/betaConsent';
 import { logAuditEvent } from '@/lib/auditLog';
 import { recordActivity } from '@/lib/betaActivity';
-import { getClientTarget, previewReadOnly } from '@/lib/clientTarget';
+import { getClientTarget, previewReadOnly, consentRequiredResponse } from '@/lib/clientTarget';
 import { rateLimit, rateLimitResponse } from '@/lib/rateLimiter';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -35,6 +35,8 @@ async function respond(userId: string, email: string | null) {
 export async function GET() {
   const user = await sessionUser();
   if (!user) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
+  const noConsent = await consentRequiredResponse(user);
+  if (noConsent) return noConsent;
   if (user.role === 'client') recordActivity(user.id, 'portfolio.view');
   return respond(user.id, user.email);
 }

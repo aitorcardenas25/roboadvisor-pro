@@ -7,7 +7,7 @@ import { daysBefore, getFundDrawdowns, getMonthEndNavsFor } from '@/lib/fundNavs
 import type { FundDrawdowns } from '@/lib/drawdowns';
 import { sameMix, simulateWindows, type MixHistory, type MixWeight } from '@/lib/mixHistory';
 import type { ClientPortfolio } from '@/lib/clientPortfolios';
-import { getClientTarget } from '@/lib/clientTarget';
+import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 import { getProposals, type ClientProposal } from '@/lib/proposals';
 
 interface MixResult {
@@ -55,6 +55,8 @@ export async function GET() {
   if (!userId) {
     return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
   }
+  const noConsent = await consentRequiredResponse(t!);
+  if (noConsent) return noConsent;
 
   if (role === 'client') recordActivity(userId, 'portfolio.view');
   const portfolio = await getPortfolioByClientId(userId);

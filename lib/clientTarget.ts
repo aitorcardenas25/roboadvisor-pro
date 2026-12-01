@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from './authOptions';
 import { findUserById } from './users';
+import { getConsent } from './betaConsent';
 
 export const PREVIEW_COOKIE = 'otc_preview_as';
 
@@ -61,4 +62,16 @@ export async function isPreviewSession(): Promise<boolean> {
 
 export function previewReadOnly() {
   return NextResponse.json({ error: 'Vista del client: només lectura', code: 'preview_read_only' }, { status: 403 });
+}
+
+/**
+ * Un client sense el consentiment vigent acceptat no pot llegir res del portal
+ * (RGPD art. 6.1.a i 7). Fins ara només ho tapava la pantalla (ConsentGate);
+ * ara també ho talla el servidor, abans de registrar cap activitat.
+ * L'admin (també en la vista del client) no passa per aquí.
+ */
+export async function consentRequiredResponse(t: Pick<ClientTarget, 'id' | 'role'>): Promise<NextResponse | null> {
+  if (t.role !== 'client') return null;
+  if (await getConsent(t.id)) return null;
+  return NextResponse.json({ error: 'Cal acceptar el consentiment de la beta', code: 'consent_required' }, { status: 403 });
 }

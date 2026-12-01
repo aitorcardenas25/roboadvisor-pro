@@ -263,7 +263,7 @@ describe('checkProposalSuitability', () => {
   const q = { financialKnowledge: 'intermedi', liquidityNeed: 'no-necessito', investmentHorizon: 10 };
 
   it('moderat amb risc mitjà raonable i qüestionari coherent → idònia', () => {
-    const r = checkProposalSuitability({ profile: 'moderat', horizon: 10, items: [item('A', 50, { risk: 5 }), item('B', 50, { risk: 3 })] }, q, 'moderat');
+    const r = checkProposalSuitability({ profile: 'moderat', horizon: 10, items: [item('A', 50, { risk: 5 }), item('B', 50, { risk: 3, category: 'RF Global' })] }, q, 'moderat');
     expect(r.status).toBe('adequate');
   });
   it('conservador amb 100 % SRRI 7 → no idònia', () => {
@@ -280,10 +280,29 @@ describe('checkProposalSuitability', () => {
     expect(r.status).toBe('inadequate');
   });
   it('sense qüestionari o amb perfil diferent → avís', () => {
-    expect(checkProposalSuitability({ profile: 'moderat', horizon: 10, items: [item('A', 100, { risk: 4 })] }).status).toBe('borderline');
-    const r = checkProposalSuitability({ profile: 'dinamic', horizon: 10, items: [item('A', 100, { risk: 5 })] }, q, 'conservador');
+    expect(checkProposalSuitability({ profile: 'moderat', horizon: 10, items: [item('A', 50, { risk: 4 }), item('B', 50, { risk: 2, category: 'RF Global' })] }).status).toBe('borderline');
+    const r = checkProposalSuitability({ profile: 'dinamic', horizon: 10, items: [item('A', 80, { risk: 5 }), item('B', 20, { risk: 2, category: 'RF Global' })] }, q, 'conservador');
     expect(r.status).toBe('borderline');
     expect(r.issues[0].message).toMatch(/conservador/);
+  });
+});
+
+describe('checkProposalSuitability: franja de renda variable del perfil', () => {
+  const q = { financialKnowledge: 'intermedi', liquidityNeed: 'no-necessito', investmentHorizon: 10 };
+
+  it('dinàmic amb 100 % RV (SRRI 4) → no idònia (màxim 85 %)', () => {
+    const r = checkProposalSuitability({ profile: 'dinamic', horizon: 10, items: [item('A', 100, { risk: 4 })] }, q, 'dinamic');
+    expect(r.status).toBe('inadequate');
+    expect(r.issues.map(i => i.message).join(' ')).toMatch(/supera el màxim del 85 %/);
+  });
+  it('moderat amb 99,8 % RV i SRRI baix → no idònia (abans passava sense avís)', () => {
+    const r = checkProposalSuitability({ profile: 'moderat', horizon: 10, items: [item('A', 99.8, { risk: 4 }), item('B', 0.2, { risk: 1, category: 'Monetari' })] }, q, 'moderat');
+    expect(r.status).toBe('inadequate');
+    expect(r.issues.map(i => i.message).join(' ')).toMatch(/99,8 %.*màxim del 60 %/);
+  });
+  it('dinàmic amb 80 % RV → dins la franja', () => {
+    const r = checkProposalSuitability({ profile: 'dinamic', horizon: 10, items: [item('A', 80, { risk: 4 }), item('B', 20, { risk: 2, category: 'RF Global' })] }, q, 'dinamic');
+    expect(r.status).toBe('adequate');
   });
 });
 

@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { timingSafeEqual } from 'crypto';
 import { getDb } from './supabase';
 import { UserRole } from './roles';
 
@@ -17,13 +18,24 @@ export interface AppUser {
 }
 
 // ── Dev fallback (no Supabase) ─────────────────────────────────────────────
-// Plaintext password comparison — only used when SUPABASE_URL is not set.
-// Never reaches production because Supabase is required in prod.
+// Usuaris en memòria per a dev local sense BD. Les contrasenyes es guarden i es
+// comparen SEMPRE amb bcrypt (mai en text pla). A producció aquest camí està
+// tancat: sense Supabase no entra ningú (fail closed).
+
+/**
+ * El fallback sense BD només es permet fora de producció. A Vercel (prod o
+ * preview) o amb NODE_ENV=production, si falta Supabase el login falla.
+ */
+export function devAuthFallbackAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.NODE_ENV === 'production') return false;
+  if (env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'preview') return false;
+  return true;
+}
 
 interface DevUser {
   id:                 string;
   username:           string;
-  password:           string;
+  passwordHash:       string;   // bcrypt
   name:               string;
   email:              string;
   role:               UserRole;
@@ -66,7 +78,7 @@ function buildDevDB(): DevUser[] {
     users.push({
       id:                 'dev-admin-1',
       username:           process.env.ADMIN_USERNAME  ?? 'admin',
-      password:           adminPassword,
+      passwordHash:       bcrypt.hashSync(adminPassword, 10),
       name:               'Admin Factor OTC',
       email:              process.env.ADMIN_EMAIL     ?? 'admin@factorotc.com',
       role:               'admin',
@@ -80,10 +92,13 @@ function buildDevDB(): DevUser[] {
   const extraJSON = process.env.AUTHORIZED_USERS;
   if (extraJSON) {
     try {
-      const extra = JSON.parse(extraJSON) as Omit<DevUser, 'id' | 'createdAt'>[];
-      extra.forEach((u, i) => {
+      const extra = JSON.parse(extraJSON) as (Omit<DevUser, 'id' | 'createdAt' | 'passwordHash'> & { password?: string })[];
+      extra.forEach((raw, i) => {
+        const { password, ...u } = raw;
+        if (!password) return;
         users.push({
           ...u,
+          passwordHash:       bcrypt.hashSync(password, 10),
           id:                 `dev-user-${i + 1}`,
           createdAt:          '2024-01-01',
           subscriptionPlan:   u.subscriptionPlan   ?? 'free',
@@ -97,6 +112,7 @@ function buildDevDB(): DevUser[] {
 }
 
 function getDevDB(): DevUser[] {
+  if (!devAuthFallbackAllowed()) return [];
   if (devDB.length === 0) devDB = buildDevDB();
   return devDB;
 }
@@ -137,14 +153,14 @@ export async function findUserByCredentials(
   const db = getDb();
 
   if (!db) {
-    // ⚠️ SECURITY: sense Supabase, la contrasenya es compara en TEXT PLA
-    // (u.password === password), NO amb bcrypt.compare(). bcrypt només
-    // s'aplica al camí de Supabase, més avall. SUPABASE_URL i
-    // SUPABASE_SERVICE_ROLE_KEY han d'estar configurades en QUALSEVOL
-    // entorn que no sigui dev local — aquest fallback no és segur en
-    // staging/producció.
-    const u = getDevDB().find(u => u.username === username && u.password === password && u.active);
-    return u ? devUserToAppUser(u) : null;
+    // Sense Supabase: a producció no entra ningú; en dev, comparació bcrypt.
+    if (!devAuthFallbackAllowed()) {
+      console.error('[users] Supabase no configurat en producció: login denegat.');
+      return null;
+    }
+    const u = getDevDB().find(u => u.username === username && u.active);
+    if (!u) return null;
+    return (await bcrypt.compare(password, u.passwordHash)) ? devUserToAppUser(u) : null;
   }
 
   // Supabase path
@@ -182,6 +198,12 @@ export async function findUserByCredentials(
 // Creates the admin user in Supabase on first login when the table is empty.
 // Runs at most once; subsequent calls find the row and skip.
 
+/** Comparació en temps constant (no revela per temps quants caràcters coincideixen). */
+function safeEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a), bb = Buffer.from(b);
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
+
 async function seedAdminIfEmpty(
   db: NonNullable<ReturnType<typeof getDb>>,
   username: string,
@@ -194,7 +216,7 @@ async function seedAdminIfEmpty(
   // Abans es desava la contrasenya del PRIMER intent de login, de manera que
   // qualsevol podia convertir-se en admin si la taula era buida.
   const adminPassword = getConfiguredAdminPassword();
-  if (!adminPassword || password !== adminPassword) return;
+  if (!adminPassword || !safeEqual(password, adminPassword)) return;
 
   const { count } = await db.from('users').select('id', { count: 'exact', head: true });
   if ((count ?? 0) > 0) return;
@@ -231,9 +253,12 @@ export async function createUser(input: CreateUserInput): Promise<AppUser> {
   const hash = await bcrypt.hash(input.password, 12);
 
   if (!db) {
+    if (!devAuthFallbackAllowed()) throw new Error('Base de dades no configurada');
+    const { password: _pwd, ...rest } = input;
+    void _pwd;
     const devUser: DevUser = {
-      ...input,
-      password:  input.password,
+      ...rest,
+      passwordHash: hash,
       id:        `user-${Date.now()}`,
       createdAt: new Date().toISOString().split('T')[0],
     };
@@ -395,7 +420,7 @@ export async function updatePassword(id: string, password: string): Promise<bool
   if (!db) {
     const u = getDevDB().find(u => u.id === id);
     if (!u) return false;
-    u.password = password;
+    u.passwordHash = await bcrypt.hash(password, 12);
     return true;
   }
   const hash = await bcrypt.hash(password, 12);
@@ -414,7 +439,7 @@ export async function getPasswordStamp(id: string): Promise<string | null> {
   const db = getDb();
   if (!db) {
     const u = getDevDB().find(u => u.id === id && u.active);
-    return u ? `dev:${u.password}` : null;
+    return u ? `dev:${u.passwordHash}` : null;
   }
   const { data, error } = await db.from('users').select('password_hash,active').eq('id', id).maybeSingle();
   if (error || !data || !data.active) return null;

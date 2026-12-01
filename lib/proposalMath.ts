@@ -10,6 +10,7 @@ import { FINANCIAL_PRODUCTS } from './products';
 import { ADVISOR_FUNDS, ALTERNATE_CLASSES } from './fundUniverse';
 import type { ManualPortfolioInput } from './manualReport';
 import { capmReturn, type NavPerformance } from './navMath';
+import { allocationBreakdown } from './fundClassification';
 import { projectScenarios, arithmeticFromGeometric } from './scenarioProjection';
 
 /** Rendiment calculat amb els preus entrats a mà, per ISIN (lib/fundNavs.ts → getNavPerformanceMap). */
@@ -380,6 +381,34 @@ export interface ProposalSuitability {
 export const MAX_AVG_SRRI: Record<ProposalProfile, number> = { conservador: 3, moderat: 4.5, dinamic: 5.5, agressiu: 7 };
 /** SRRI màxim d'un sol fons per perfil. */
 export const MAX_FUND_SRRI: Record<ProposalProfile, number> = { conservador: 5, moderat: 6, dinamic: 7, agressiu: 7 };
+/**
+ * Franja de renda variable (% de la cartera) per perfil. És la mateixa que surt a
+ * l'IPS de l'informe (restriccions d'assignació). Abans només es mirava l'SRRI
+ * mitjà, i com que molts indexats de RV tenen SRRI 4, una cartera 100 % RV
+ * podia sortir «adequada» per a un moderat.
+ */
+export const EQUITY_LIMITS: Record<ProposalProfile, { rvMin: number; rvMax: number; rfMin: number; rfMax: number }> = {
+  conservador: { rvMin: 0,  rvMax: 30,  rfMin: 50, rfMax: 100 },
+  moderat:     { rvMin: 20, rvMax: 60,  rfMin: 30, rfMax: 70  },
+  dinamic:     { rvMin: 50, rvMax: 85,  rfMin: 10, rfMax: 50  },
+  agressiu:    { rvMin: 70, rvMax: 100, rfMin: 0,  rfMax: 30  },
+};
+
+/** Problema de la franja de renda variable, o null si la cartera hi cap. */
+export function equityLimitIssue(profile: string, equityPct: number): { level: 'inadequate' | 'borderline'; message: string } | null {
+  const lim = EQUITY_LIMITS[profile as ProposalProfile];
+  if (!lim) return null;
+  const label = PROFILE_LABEL[profile] ?? profile;
+  const pctTxt = equityPct.toFixed(1).replace('.', ',');
+  if (equityPct > lim.rvMax + 0.05) {
+    return { level: 'inadequate', message: `Renda variable ${pctTxt} %: supera el màxim del ${lim.rvMax} % per a perfil ${label}` };
+  }
+  if (equityPct < lim.rvMin - 0.05) {
+    return { level: 'borderline', message: `Renda variable ${pctTxt} %: per sota del mínim del ${lim.rvMin} % per a perfil ${label}` };
+  }
+  return null;
+}
+
 const KNOWLEDGE: Record<string, number> = { cap: 0, basic: 1, intermedi: 2, 'avançat': 3, expert: 4 };
 const PROFILE_LABEL: Record<string, string> = { conservador: 'conservador', moderat: 'moderat', dinamic: 'dinàmic', agressiu: 'agressiu' };
 
@@ -400,6 +429,9 @@ export function checkProposalSuitability(
       issues.push({ level: 'inadequate', message: `${x.name || x.isin}: SRRI ${x.risk} massa alt per a perfil ${label} (màx. ${MAX_FUND_SRRI[p.profile]})` });
     }
   }
+  const rvIssue = equityLimitIssue(p.profile, allocationBreakdown(p.items).equity);
+  if (rvIssue) issues.push(rvIssue);
+
   const equityWeight = p.items.filter(x => x.risk >= 5).reduce((s, x) => s + (x.weight || 0), 0);
   if (p.horizon < 3 && equityWeight > 30) {
     issues.push({ level: 'inadequate', message: `Horitzó de ${p.horizon} anys massa curt per a un ${equityWeight.toFixed(0)} % en fons de risc alt (SRRI ≥ 5)` });

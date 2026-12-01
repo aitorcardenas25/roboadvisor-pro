@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { findLeadForUser } from '@/lib/leads';
 import { getProposals, proposalStats, type ClientProposal } from '@/lib/proposals';
 import { recordActivity } from '@/lib/betaActivity';
-import { getClientTarget } from '@/lib/clientTarget';
+import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 import { getFundDrawdowns } from '@/lib/fundNavs';
 import type { FundDrawdowns } from '@/lib/drawdowns';
 
@@ -24,6 +24,8 @@ export async function GET(req: Request) {
   if (!u) {
     return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
   }
+  const noConsent = await consentRequiredResponse(u);
+  if (noConsent) return noConsent;
   try {
     const [lead, proposals] = await Promise.all([findLeadForUser(u.id, u.email ?? null), getProposals(u.id)]);
     // El client només veu les versions aprovades que l'assessor li ha enviat

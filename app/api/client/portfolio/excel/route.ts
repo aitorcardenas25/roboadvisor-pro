@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getPortfolioByClientId } from '@/lib/clientPortfolios';
 import { recordActivity } from '@/lib/betaActivity';
 import { buildPortfolioWorkbook, excelResponseHeaders, loadValuation } from '@/lib/portfolioExcel';
-import { getClientTarget } from '@/lib/clientTarget';
+import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 
 const PeriodSchema = z.enum(['month', 'quarter', 'year']).catch('month');
 
@@ -13,6 +13,8 @@ export async function GET(req: NextRequest) {
   const userId = t?.id;
   const role   = t?.role;
   if (!userId) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
+  const noConsent = await consentRequiredResponse(t!);
+  if (noConsent) return noConsent;
 
   const period = PeriodSchema.parse(req.nextUrl.searchParams.get('period') ?? 'month');
   // Sempre la cartera de la sessió: mai la d'un altre client
