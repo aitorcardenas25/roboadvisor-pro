@@ -18,9 +18,8 @@ const STATUS_CONFIG: Record<IntegrationStatus, { label: string; dot: string; tex
 const GROUP_ORDER: { cat: SourceCategory; ids: string[] }[] = [
   { cat: 'market_data',   ids: ['fmp', 'alphavantage', 'yahoo', 'ecb', 'tradingview'] },
   { cat: 'fx',            ids: ['frankfurter'] },
-  { cat: 'persistence',   ids: ['supabase', 'newsletter'] },
+  { cat: 'persistence',   ids: ['supabase'] },
   { cat: 'communication', ids: ['resend'] },
-  { cat: 'payment',       ids: ['stripe'] },
 ];
 
 // ── Status badge ──────────────────────────────────────────────────────────────

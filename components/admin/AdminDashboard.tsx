@@ -6,14 +6,9 @@ import { useState, useEffect } from 'react';
 import FundsManager       from './FundsManager';
 import ReportsHistory     from './ReportsHistory';
 import AdminStats         from './AdminStats';
-import NewsletterManager  from './NewsletterManager';
-import NewsManager          from './NewsManager';
-import StockTrackerManager  from './StockTrackerManager';
-import AdminPortfolios       from './AdminPortfolios';
 import ClientsManager           from './ClientsManager';
 import AuditLogViewer           from './AuditLogViewer';
 import LeadsManager             from './LeadsManager';
-import StockReportsManager      from './StockReportsManager';
 import MonthlyReportGenerator   from './MonthlyReportGenerator';
 import ClientFile                from './ClientFile';
 import NotificationBell          from './NotificationBell';
@@ -35,15 +30,15 @@ interface Stats {
 }
 
 // Menú de la beta (decisió 2026-11-18): 6 seccions. Cada secció pot tenir
-// subpestanyes. "Fora de la beta" només surt amb NEXT_PUBLIC_SHOW_NON_BETA_FEATURES=true.
-type Section = 'avui' | 'clients' | 'fons' | 'informes' | 'beta' | 'sistema' | 'fora-beta';
+// subpestanyes. Les seccions "fora de la beta" (notícies, newsletter, accions,
+// informes borsaris, carteres model) es van esborrar l'1/12/2026.
+type Section = 'avui' | 'clients' | 'fons' | 'informes' | 'beta' | 'sistema';
 
 type SubTab =
   | 'fons-preus' | 'fons-cataleg'
   | 'informes-mensual' | 'informes-historial'
   | 'beta-us' | 'beta-contactes'
-  | 'sistema-connexions' | 'sistema-registre' | 'sistema-seguretat'
-  | 'fora-noticies' | 'fora-newsletter' | 'fora-accions' | 'fora-informes-borsaris' | 'fora-carteres-model';
+  | 'sistema-connexions' | 'sistema-registre' | 'sistema-seguretat';
 
 const SUBTABS: Partial<Record<Section, { id: SubTab; label: string }[]>> = {
   // El "Catàleg de fons" antic viu en memòria del servidor (no es desa) i no és
@@ -57,11 +52,6 @@ const SUBTABS: Partial<Record<Section, { id: SubTab; label: string }[]>> = {
   sistema:  [{ id: 'sistema-connexions', label: 'Connexions' },
              { id: 'sistema-registre',   label: "Registre d'activitat" },
              { id: 'sistema-seguretat',  label: 'Seguretat' }],
-  'fora-beta': [{ id: 'fora-noticies',          label: 'Notícies' },
-                { id: 'fora-newsletter',        label: 'Newsletter' },
-                { id: 'fora-accions',           label: 'Accions' },
-                { id: 'fora-informes-borsaris', label: 'Informes borsaris' },
-                { id: 'fora-carteres-model',    label: 'Carteres model' }],
 };
 
 const NAV_ITEMS: { id: Section; iconPath: string; label: string }[] = [
@@ -71,9 +61,6 @@ const NAV_ITEMS: { id: Section; iconPath: string; label: string }[] = [
   { id: 'informes', iconPath: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z', label: 'Informes' },
   { id: 'beta',     iconPath: 'M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z', label: 'Beta' },
   { id: 'sistema',  iconPath: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM15 12a3 3 0 11-6 0 3 3 0 016 0z', label: 'Sistema' },
-  ...(SHOW_NON_BETA_FEATURES
-    ? [{ id: 'fora-beta' as Section, iconPath: 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4', label: 'Fora de la beta' }]
-    : []),
 ];
 
 /**
@@ -92,11 +79,6 @@ const LEGACY_TARGETS: Record<string, [Section, SubTab?]> = {
   leads:               ['beta', 'beta-contactes'],
   integrations:        ['sistema', 'sistema-connexions'],
   audit:               ['sistema', 'sistema-registre'],
-  news:                ['fora-beta', 'fora-noticies'],
-  newsletter:          ['fora-beta', 'fora-newsletter'],
-  stocks:              ['fora-beta', 'fora-accions'],
-  'stock-reports':     ['fora-beta', 'fora-informes-borsaris'],
-  portfolios:          ['fora-beta', 'fora-carteres-model'],
 };
 
 export default function AdminDashboard({ onLogout }: Props) {
@@ -121,7 +103,6 @@ export default function AdminDashboard({ onLogout }: Props) {
     const target = LEGACY_TARGETS[legacy];
     if (!target) return;
     const [section, sub] = target;
-    if (section === 'fora-beta' && !SHOW_NON_BETA_FEATURES) return;
     openSection(section);
     if (sub) setSubTabs(t => ({ ...t, [section]: sub }));
   }
@@ -245,13 +226,6 @@ export default function AdminDashboard({ onLogout }: Props) {
             {activeSub === 'sistema-registre'   && <AuditLogViewer />}
             {activeSub === 'sistema-seguretat'  && <TwoFactorSetup />}
 
-            {SHOW_NON_BETA_FEATURES && activeSection === 'fora-beta' && (<>
-              {activeSub === 'fora-noticies'          && <NewsManager />}
-              {activeSub === 'fora-newsletter'        && <NewsletterManager />}
-              {activeSub === 'fora-accions'           && <StockTrackerManager />}
-              {activeSub === 'fora-informes-borsaris' && <StockReportsManager />}
-              {activeSub === 'fora-carteres-model'    && <AdminPortfolios />}
-            </>)}
 
         </div>
       </main>

@@ -117,54 +117,6 @@ async function checkResend(): Promise<IntegrationCheck> {
     checkedAt: new Date().toISOString() };
 }
 
-async function checkStripe(): Promise<IntegrationCheck> {
-  const id = 'stripe'; const name = 'Stripe (Pagaments)';
-  const key = process.env.STRIPE_SECRET_KEY;
-
-  if (!key) return { id, name, status: 'missing_key',
-    message: 'Sense clau API. Pagaments no actius.',
-    action:  'Configura STRIPE_SECRET_KEY per activar pagaments.',
-    checkedAt: new Date().toISOString() };
-
-  const issues: string[] = [];
-  if (!process.env.STRIPE_WEBHOOK_SECRET)  issues.push('STRIPE_WEBHOOK_SECRET');
-  const pi = process.env.STRIPE_PRICE_INITIAL_REPORT ?? '';
-  const ps = process.env.STRIPE_PRICE_MONTHLY_SUB    ?? '';
-  if (!pi || pi.includes('placeholder')) issues.push('STRIPE_PRICE_INITIAL_REPORT');
-  if (!ps || ps.includes('placeholder')) issues.push('STRIPE_PRICE_MONTHLY_SUB');
-
-  if (issues.length) return { id, name, status: 'error',
-    message: `Clau present però manquen: ${issues.join(', ')}`,
-    keyHint: maskKey(key),
-    action:  'Configura els price IDs a Stripe Dashboard i el webhook secret.',
-    checkedAt: new Date().toISOString() };
-
-  return { id, name, status: 'ok', message: 'Clau API, prices i webhook configurats.',
-    keyHint: maskKey(key), checkedAt: new Date().toISOString() };
-}
-
-async function checkNewsletter(): Promise<IntegrationCheck> {
-  const id = 'newsletter'; const name = 'Newsletter';
-  try {
-    const db = getDb();
-    let count = 0;
-    if (db) {
-      const { count: c } = await db
-        .from('newsletter_subscribers')
-        .select('*', { count: 'exact', head: true })
-        .eq('active', true);
-      count = c ?? 0;
-    }
-    return { id, name, status: 'ok',
-      message: db
-        ? `${count} subscriptors actius. Dades persistents a Supabase.`
-        : `${count} subscriptors actius. Mode in-memory (no persistents).`,
-      checkedAt: new Date().toISOString() };
-  } catch {
-    return { id, name, status: 'error', message: 'Error en obtenir subscriptors.', checkedAt: new Date().toISOString() };
-  }
-}
-
 async function checkYahooFinance(): Promise<IntegrationCheck> {
   const id = 'yahoo'; const name = 'Yahoo Finance';
   // Yahoo Finance is a public endpoint with no API key. We just verify connectivity.
@@ -237,7 +189,7 @@ function checkTradingView(): IntegrationCheck {
 }
 
 export async function getIntegrationsHealth(): Promise<HealthReport> {
-  const [supabase, fmp, alphavantage, yahoo, ecb, frankfurter, resend, stripe, newsletter] = await Promise.all([
+  const [supabase, fmp, alphavantage, yahoo, ecb, frankfurter, resend] = await Promise.all([
     checkSupabase(),
     checkFMP(),
     checkAlphaVantage(),
@@ -245,12 +197,10 @@ export async function getIntegrationsHealth(): Promise<HealthReport> {
     checkECB(),
     checkFrankfurter(),
     checkResend(),
-    checkStripe(),
-    checkNewsletter(),
   ]);
   const tradingview = checkTradingView();
 
-  const checks = [supabase, fmp, alphavantage, yahoo, ecb, frankfurter, tradingview, resend, stripe, newsletter];
+  const checks = [supabase, fmp, alphavantage, yahoo, ecb, frankfurter, tradingview, resend];
   const hasError   = checks.some(c => c.status === 'error');
   const hasMissing = checks.some(c => c.status === 'missing_key' || c.status === 'demo');
 

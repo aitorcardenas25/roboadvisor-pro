@@ -22,7 +22,7 @@ export default withAuth(
     }
 
     // Client-only routes: client or admin
-    const clientRoutes = ['/client/patrimoni', '/client/cartera', '/client/finances', '/client/guia', '/client/seguiment-accions'];
+    const clientRoutes = ['/client/patrimoni', '/client/cartera', '/client/finances', '/client/guia'];
     for (const route of clientRoutes) {
       if (pathname.startsWith(route) && !CLIENT_ROLES.has(role ?? '')) {
         return NextResponse.redirect(new URL('/login', req.url));
@@ -43,16 +43,10 @@ export default withAuth(
           pathname === '/admin' ||
           pathname === '/privacitat' ||
           pathname === '/cookies' ||
-          pathname.startsWith('/noticies') ||
-          pathname.startsWith('/comparador') ||
-          pathname.startsWith('/client/carteres-model') ||
           pathname.startsWith('/acces-restringit') ||
-          pathname.startsWith('/api/noticies') ||
           pathname.startsWith('/api/fons') ||
-          pathname.startsWith('/api/newsletter/subscribe') ||
           pathname.startsWith('/api/leads') ||
-          pathname.startsWith('/api/health') ||
-          pathname.startsWith('/checkout')
+          pathname.startsWith('/api/health')
         ) return true;
 
         // Require valid session for private areas
@@ -60,10 +54,7 @@ export default withAuth(
         if (pathname.startsWith('/client/'))            return !!token;
         if (pathname.startsWith('/api/admin/'))         return !!token;
         if (pathname.startsWith('/api/client/'))        return !!token;
-        if (pathname.startsWith('/api/portfolios'))     return !!token;
-        if (pathname.startsWith('/api/stocks'))         return !!token;
         if (pathname.startsWith('/api/market-data'))    return !!token;
-        if (pathname.startsWith('/api/stock-analysis')) return !!token;
 
         return true;
       },
@@ -74,20 +65,11 @@ export default withAuth(
 export const config = {
   matcher: [
     '/login',
-    '/comparador/:path*',
-    '/informe-bursatil/:path*',
-    '/noticies/:path*',
-    '/accions/:path*',
-    '/checkout/:path*',
     '/admin/:path*',
     '/client/:path*',
     '/api/admin/:path*',
-    '/api/portfolios/:path*',
-    '/api/stocks/:path*',
-    '/api/stocks',
     '/api/market-data/:path*',
     '/api/market-data',
-    '/api/stock-analysis',
     '/api/client/:path*',
   ],
 };

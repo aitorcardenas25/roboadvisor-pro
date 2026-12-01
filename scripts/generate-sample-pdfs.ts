@@ -23,7 +23,6 @@ import { chromium } from '@playwright/test';
 import { FactorOTCReport } from '../components/pdf/FactorOTCReport';
 import { ManualReportPDF } from '../components/pdf/ManualReportPDF';
 import { generateManualReport, type ManualPortfolioInput, type ManualAsset } from '../lib/manualReport';
-import { generateStockReport, type StockReportData } from '../lib/stockReport';
 import { generateReport } from '../lib/report';
 import { buildPortfolio } from '../lib/portfolio';
 import { calculateScore, type InvestorQuestionnaire } from '../lib/scoring';
@@ -386,69 +385,6 @@ async function genManualReportHTML(browser: import('@playwright/test').Browser) 
   log(`  ✓ ${path.relative(process.cwd(), outPath)}`);
 }
 
-async function genStockReport(browser: import('@playwright/test').Browser) {
-  log('Informe Bursàtil (acció) — dades 100% sintètiques, sense trucada a Yahoo…');
-
-  const now = new Date();
-  const fmt = (d: Date) => d.toLocaleDateString('ca-ES', { day: '2-digit', month: 'long', year: 'numeric' });
-  const lastEarnings = new Date(now); lastEarnings.setDate(now.getDate() - 55);
-  const nextEarnings = new Date(now); nextEarnings.setDate(now.getDate() + 40);
-
-  const data: StockReportData = {
-    ticker: 'ITX.MC',
-    name: 'Industria de Diseño Textil, S.A. (Inditex)',
-    description: 'Grup multinacional de distribució tèxtil amb seu a Arteixo (Galícia, Espanya), propietari de marques ' +
-      'com Zara, Massimo Dutti, Bershka, Pull&Bear, Stradivarius, Oysho i Uterqüe. Opera més de 5.500 botigues en 96 ' +
-      'mercats i una plataforma de venda online integrada amb tota la xarxa física.',
-    sector: 'Consumer Cyclical',
-    industry: 'Apparel Retail',
-    website: 'https://www.inditex.com',
-    country: 'Spain',
-
-    price: 48.65,
-    change: 0.42,
-    changePercent: 0.87,
-    currency: 'EUR',
-    exchange: 'BME',
-
-    marketCap: 151_000_000_000,
-    volume: 3_250_000,
-    avgVolume: 3_800_000,
-    week52High: 53.10,
-    week52Low: 36.20,
-
-    pe: 23.4,
-    forwardPE: 21.1,
-    eps: 2.08,
-    revenue: 36_100_000_000,
-    revenueGrowth: 0.076,
-    profitMargin: 0.162,
-    roe: 0.283,
-    debtToEquity: 0.12,
-    beta: 0.85,
-    dividendYield: 0.031,
-
-    lastEarningsDate: fmt(lastEarnings),
-    nextEarningsDate: fmt(nextEarnings),
-
-    epsLastQActual:   0.53,
-    epsLastQEstimate: 0.50,
-    epsLastQSurprise: 6.0,
-    epsLastQDate:     fmt(lastEarnings),
-    epsNextQEstimate: 0.58,
-    epsNextQDate:     fmt(nextEarnings),
-    revenueNextQEst:  9_400_000_000,
-
-    generatedAt: now.toLocaleDateString('ca-ES', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    source: 'partial',
-  };
-
-  const html = generateStockReport(data);
-  const outPath = path.join(OUT_DIR, '04-informe-bursatil-accio.pdf');
-  await htmlToPdf(browser, html, outPath);
-  log(`  ✓ ${path.relative(process.cwd(), outPath)}`);
-}
-
 async function genMonthlyReport(browser: import('@playwright/test').Browser) {
   log('Informe Mensual de Cartera — sense plantilla pròpia, reconstrucció HTML…');
 
@@ -648,7 +584,6 @@ async function main() {
   const browser = await chromium.launch();
   try {
     await genManualReportHTML(browser);
-    await genStockReport(browser);
     await genMonthlyReport(browser);
   } finally {
     await browser.close();
