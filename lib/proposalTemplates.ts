@@ -5,6 +5,11 @@
 // la proposta continua passant pel control d'adequació i necessita dades reals
 // de cada fons per aprovar-se.
 //
+// 2026-12-01: els fons Amundi (MSCI World i EM) s'han canviat pels índex
+// d'iShares equivalents (mateix índex, a MyInvestor, traspassables): els preus
+// d'Amundi s'han d'entrar a mà i les plantilles quedaven sense preu actualitzat.
+// Les propostes ja desades o aprovades no canvien.
+//
 // Les carteres tipus per perfil (PROFILE_MODELS) són el punt de partida del botó
 // "Suggerir segons perfil": només fons indexats que ja tenen valors liquidatius
 // oficials a fund_navs, perquè la proposta es pugui aprovar.
@@ -27,7 +32,7 @@ export const PROPOSAL_TEMPLATES: ProposalTemplate[] = [
     profile: 'conservador',
     description: '20 % renda variable global, 50 % renda fixa i 30 % monetari.',
     weights: [
-      { isin: 'LU0996182563', weight: 20 },   // Amundi MSCI World
+      { isin: 'IE00BD0NCM55', weight: 20 },   // iShares Developed World Index (MSCI World)
       { isin: 'IE00BH65QP47', weight: 30 },   // Vanguard Global Short-Term Bond (cobert EUR)
       { isin: 'IE0007472115', weight: 20 },   // Vanguard Euro Government Bond
       { isin: 'LU0290358497', weight: 30 },   // Xtrackers EUR Overnight Rate Swap (monetari)
@@ -39,8 +44,8 @@ export const PROPOSAL_TEMPLATES: ProposalTemplate[] = [
     profile: 'moderat',
     description: '50 % renda variable (món i emergents), 40 % renda fixa i 10 % monetari.',
     weights: [
-      { isin: 'LU0996182563', weight: 42 },   // Amundi MSCI World
-      { isin: 'LU0996177134', weight: 8 },    // Amundi MSCI EM
+      { isin: 'IE00BD0NCM55', weight: 42 },   // iShares Developed World Index (MSCI World)
+      { isin: 'IE00BYWYCC39', weight: 8 },    // iShares Emerging Markets Index (MSCI EM)
       { isin: 'IE00B18GC888', weight: 25 },   // Vanguard Global Bond (cobert EUR)
       { isin: 'IE0007472115', weight: 15 },   // Vanguard Euro Government Bond
       { isin: 'LU0290358497', weight: 10 },   // Xtrackers EUR Overnight Rate Swap (monetari)
@@ -52,9 +57,9 @@ export const PROPOSAL_TEMPLATES: ProposalTemplate[] = [
     profile: 'dinamic',
     description: '80 % renda variable (món, Eurozona i emergents) i 20 % renda fixa global.',
     weights: [
-      { isin: 'LU0996182563', weight: 55 },   // Amundi MSCI World
+      { isin: 'IE00BD0NCM55', weight: 55 },   // iShares Developed World Index (MSCI World)
       { isin: 'IE0008248803', weight: 15 },   // Vanguard Eurozone
-      { isin: 'LU0996177134', weight: 10 },   // Amundi MSCI EM
+      { isin: 'IE00BYWYCC39', weight: 10 },   // iShares Emerging Markets Index (MSCI EM)
       { isin: 'IE00B18GC888', weight: 20 },   // Vanguard Global Bond (cobert EUR)
     ],
   },
@@ -66,9 +71,9 @@ export const PROPOSAL_TEMPLATES: ProposalTemplate[] = [
     profile: 'agressiu',
     description: '100 % renda variable: món, Eurozona, emergents i una mica d\'or.',
     weights: [
-      { isin: 'LU0996182563', weight: 45 },   // Amundi MSCI World
+      { isin: 'IE00BD0NCM55', weight: 45 },   // iShares Developed World Index (MSCI World)
       { isin: 'IE0008248803', weight: 30 },   // Vanguard Eurozone
-      { isin: 'LU0996177134', weight: 20 },   // Amundi MSCI EM
+      { isin: 'IE00BYWYCC39', weight: 20 },   // iShares Emerging Markets Index (MSCI EM)
       { isin: 'LU0273159177', weight: 5 },    // DWS Gold & Precious Metals
     ],
   },
@@ -80,10 +85,10 @@ export const PROPOSAL_TEMPLATES: ProposalTemplate[] = [
     profile: 'agressiu',
     description: '100 % renda variable amb més pes en empreses petites i mineres d\'or.',
     weights: [
-      { isin: 'LU0996182563', weight: 35 },   // Amundi MSCI World
+      { isin: 'IE00BD0NCM55', weight: 35 },   // iShares Developed World Index (MSCI World)
       { isin: 'IE0008248803', weight: 25 },   // Vanguard Eurozone
       { isin: 'IE00B42W4L06', weight: 20 },   // Vanguard Global Small-Cap
-      { isin: 'LU0996177134', weight: 10 },   // Amundi MSCI EM
+      { isin: 'IE00BYWYCC39', weight: 10 },   // iShares Emerging Markets Index (MSCI EM)
       { isin: 'LU0273159177', weight: 10 },   // DWS Gold & Precious Metals
     ],
   },

@@ -386,7 +386,12 @@ export interface ProposalSuitability {
 /** SRRI mitjà ponderat màxim per perfil. */
 export const MAX_AVG_SRRI: Record<ProposalProfile, number> = { conservador: 3, moderat: 4.5, dinamic: 5.5, agressiu: 7 };
 /** SRRI màxim d'un sol fons per perfil. */
-export const MAX_FUND_SRRI: Record<ProposalProfile, number> = { conservador: 5, moderat: 6, dinamic: 7, agressiu: 7 };
+// Conservador: abans 5. Tots els fons indexats de borsa mundial tenen SRRI 6 a
+// les dades (l'Amundi MSCI World sortia 5 per una estimació del catàleg antic),
+// i amb 5 un conservador no podia tenir ni un 1 % de borsa tot i que la franja
+// en permet fins al 30 %. El risc el limiten la franja de renda variable i
+// l'SRRI mitjà (≤ 3). Decisió pendent de confirmar per l'Aitor (2026-12-01).
+export const MAX_FUND_SRRI: Record<ProposalProfile, number> = { conservador: 6, moderat: 6, dinamic: 7, agressiu: 7 };
 /**
  * Franja de renda variable (% de la cartera) per perfil. És la mateixa que surt a
  * l'IPS de l'informe (restriccions d'assignació). Abans només es mirava l'SRRI
