@@ -6,7 +6,7 @@
 import { getDb } from './supabase';
 
 /** Canviar la versió obliga tots els clients a tornar a acceptar. */
-export const CONSENT_VERSION = 'beta-2026-11-v2';   // v2: correu via Gmail (abans Resend)
+export const CONSENT_VERSION = 'beta-2026-12-v3';   // v3: explica la proposta de fons i qui som (v2: correu via Gmail)
 
 export interface ConsentSection { title: string; body: string }
 
@@ -22,13 +22,14 @@ export function consentText(env: Record<string, string | undefined> = process.en
     title: 'Beta privada · Informació sobre protecció de dades',
     sections: [
       { title: 'Qui és el responsable', body: `${controller}. Contacte: ${contact}.` },
-      { title: 'Per a què farem servir les teves dades', body: 'Per mostrar-te una anàlisi del teu pressupost, del fons d\'emergència i dels teus objectius dins l\'app, i per demanar-te la teva opinió sobre l\'eina durant la beta. També registrem quan entres a l\'app per saber si l\'eina és útil.' },
+      { title: 'Per a què farem servir les teves dades', body: 'Per mostrar-te una anàlisi del teu pressupost, del fons d\'emergència, del patrimoni i dels teus objectius dins l\'app, per preparar-te una proposta de cartera orientativa, i per demanar-te la teva opinió sobre l\'eina durant la beta. També registrem quan entres a l\'app per saber si l\'eina és útil.' },
       { title: 'Quines dades', body: 'Identificació i contacte; les dades econòmiques que tu ens facilitis (ingressos, despeses, estalvis, deutes, objectius, inversions); quan entres a l\'app; les teves respostes a l\'enquesta mensual.' },
       { title: 'Base legal', body: 'El teu consentiment, que pots retirar quan vulguis sense cap conseqüència.' },
       { title: 'Qui més hi té accés', body: 'Proveïdors tecnològics que guarden o envien les dades per encàrrec nostre: Supabase (base de dades), Vercel (allotjament) i Google (Gmail, per enviar-te correus). Alguns poden tractar dades fora de la UE, amb les garanties previstes al RGPD. No venem ni cedim les teves dades a ningú.' },
       { title: 'Quant de temps', body: retention },
       { title: 'Els teus drets', body: `Accés, rectificació, supressió, oposició, limitació i portabilitat, escrivint a ${contact} o des de "Les meves finances". També pots reclamar a l'Agència Espanyola de Protecció de Dades (aepd.es).` },
-      { title: 'Important', body: 'L\'app mostra informació descriptiva i càlculs amb les dades que tu ens dones. No és assessorament financer.' },
+      { title: 'Què fem i què no fem', body: 'Factor OTC és un projecte personal d\'Aitor Cárdenas, estudiant d\'ADE, en fase de beta gratuïta. Amb les teves dades et mostrem el pressupost, el fons d\'emergència i el patrimoni, i et podem preparar una proposta de cartera de fons concrets com a document de treball orientatiu. Factor OTC no és una entitat autoritzada per la CNMV, no és assessorament financer regulat, no custodia diners ni executa operacions. La decisió d\'invertir, i en quins fons, és sempre teva; abans de decidir pots consultar un assessor autoritzat.' },
+      { title: 'Important', body: 'Les xifres són càlculs amb les dades que tu ens dones i amb preus oficials dels fons. Les rendibilitats passades i les estimacions no garanteixen resultats futurs: pots perdre part dels diners invertits.' },
     ],
     dataLabel:   'He llegit aquesta informació i accepto que FACTOR OTC tracti les meves dades per a la beta.',
     surveyLabel: 'Accepto rebre l\'enquesta mensual per correu o WhatsApp (opcional).',

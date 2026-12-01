@@ -41,7 +41,7 @@ export default function MixHistoryPanel({ history, proposal }: { history: Record
     return h?.points.map(p => ({ date: p.date, cartera: p.value, proposta: prop.get(p.date.slice(0, 7)), ...p.funds })) ?? [];
   }, [h, ph]);
   if (!available.length || !h) return null;
-  const propLabel = proposal ? `Proposta de l'assessor (versió ${proposal.version})` : '';
+  const propLabel = proposal ? `Proposta de treball (versió ${proposal.version})` : '';
 
   const colorOf = (isin: string) => FUND_COLORS[h.funds.findIndex(f => f.isin === isin) % FUND_COLORS.length];
   const toggle = (isin: string) => setShown(s => { const n = new Set(s); if (n.has(isin)) n.delete(isin); else n.add(isin); return n; });
@@ -53,7 +53,7 @@ export default function MixHistoryPanel({ history, proposal }: { history: Record
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div className="max-w-xl">
           <h3 className="text-ink font-semibold text-sm">
-            {ph ? 'La teva cartera i la proposta de l\u2019assessor en el passat' : 'Com hauria anat la teva cartera d\u2019avui'}
+            {ph ? 'La teva cartera i la proposta de treball en el passat' : 'Com hauria anat la teva cartera d\u2019avui'}
           </h3>
           <p className="text-ink-muted text-xs mt-0.5">
             {ph

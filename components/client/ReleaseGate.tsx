@@ -50,7 +50,7 @@ export default function ReleaseGate({ children }: { children: React.ReactNode })
           <p className="text-ink-muted text-xs">Factor OTC</p>
           <h1 className="text-ink font-bold text-xl mt-1">{first ? `Hola, ${first}` : 'Hola'}</h1>
           <p className="text-ink-soft text-sm leading-relaxed mt-3">
-            El teu assessor està preparant el teu informe inicial: la foto de la teva situació, els teus objectius
+            L&apos;Aitor està preparant el teu informe inicial: la foto de la teva situació, els teus objectius
             i una proposta de cartera. Quan el tingui llest, aquí veuràs l&apos;informe i tot el teu portal.
           </p>
 
@@ -61,14 +61,14 @@ export default function ReleaseGate({ children }: { children: React.ReactNode })
                 <p className="text-ink font-medium">Explica&apos;ns la teva situació</p>
                 <p className="text-ink-muted text-xs mt-0.5">
                   {hasData ? 'Ja tenim les teves dades. Les pots revisar o completar quan vulguis.'
-                    : 'Omple «Les meves finances» o envia l\'Excel al teu assessor. Si no saps una dada, deixa-la en blanc.'}
+                    : 'Omple «Les meves finances» o envia l\'Excel a l\'Aitor. Si no saps una dada, deixa-la en blanc.'}
                 </p>
               </div>
             </li>
             <li className="flex gap-3">
               <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${hasData ? 'bg-accent-soft text-accent font-semibold' : 'bg-subtle text-ink-muted'}`}>2</span>
               <div>
-                <p className="text-ink font-medium">El teu assessor prepara l&apos;informe</p>
+                <p className="text-ink font-medium">L&apos;Aitor prepara l&apos;informe</p>
                 <p className="text-ink-muted text-xs mt-0.5">Te l&apos;explicarà abans que decideixis res.</p>
               </div>
             </li>

@@ -137,8 +137,8 @@ export default function ClientGuidePage() {
             <h3 className="text-ink font-semibold text-sm">Quan l&apos;hagis omplert</h3>
             <ul className="text-ink-soft text-sm leading-relaxed mt-2 space-y-1 list-disc pl-5">
               <li>Desa el fitxer sense canviar el nom de les pestanyes ni l&apos;ordre de les columnes.</li>
-              <li>Envia&apos;l al teu assessor pel canal que t&apos;hagi indicat. Són dades personals: no el comparteixis per xarxes socials ni grups.</li>
-              <li>L&apos;assessor el carrega a la teva fitxa i, si hi ha alguna dada que no s&apos;entén, t&apos;ho pregunta abans.</li>
+              <li>Envia&apos;l a l&apos;Aitor pel canal que t&apos;hagi indicat. Són dades personals: no el comparteixis per xarxes socials ni grups.</li>
+              <li>L&apos;Aitor el carrega a la teva fitxa i, si hi ha alguna dada que no s&apos;entén, t&apos;ho pregunta abans.</li>
             </ul>
           </div>
         </section>

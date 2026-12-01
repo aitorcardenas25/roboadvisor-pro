@@ -102,7 +102,7 @@ export default function MonthlyReportView({ report }: { report: MonthlyReportDat
       {/* Advisor comments */}
       {report.advisorComments && (
         <div className="mb-6">
-          <h2 className="text-ink font-semibold text-sm mb-3 print:text-ink">Comentaris de l&apos;assessor</h2>
+          <h2 className="text-ink font-semibold text-sm mb-3 print:text-ink">Comentaris de l&apos;Aitor</h2>
           <div className="bg-subtle border border-line rounded-xl p-4 print:bg-subtle print:border-line">
             <p className="text-ink-soft text-sm leading-relaxed whitespace-pre-wrap print:text-ink-soft">{report.advisorComments}</p>
           </div>

@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { personalProposalsEnabled } from '@/lib/featureFlags';
 
 const LINKS = [
   { href: '/client/patrimoni',       label: 'Patrimoni' },
@@ -18,7 +19,8 @@ const LINKS = [
 
 export default function ClientNav({ name, actions }: { name?: string | null; actions?: ReactNode }) {
   const path = usePathname() ?? '';
-  const links = LINKS.map(l => {
+  // Mode descriptiu: sense propostes no hi ha informe inicial per obrir
+  const links = LINKS.filter(l => personalProposalsEnabled() || l.href !== '/client/informe-inicial').map(l => {
     const active = path === l.href || path.startsWith(`${l.href}/`);
     return (
       <Link key={l.href} href={l.href} aria-current={active ? 'page' : undefined}

@@ -6,6 +6,7 @@ import { getProposals } from '@/lib/proposals';
 import { getPortfolioByClientId } from '@/lib/clientPortfolios';
 import { onboardingStatus } from '@/lib/onboarding';
 import { getClientTarget } from '@/lib/clientTarget';
+import { personalProposalsEnabled } from '@/lib/featureFlags';
 
 
 export async function GET() {
@@ -26,7 +27,9 @@ export async function GET() {
       holdings: portfolio?.holdings.length ?? 0,
       shared: proposals.some(p => p.status === 'approved' && !!p.sharedAt),
     });
-    return NextResponse.json(status, { headers: { 'Cache-Control': 'no-store' } });
+    // Mode descriptiu: no hi ha informe inicial que esperar, el portal s'obre igualment
+    const body = personalProposalsEnabled() ? status : { ...status, released: true };
+    return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('[client/onboarding]', err instanceof Error ? err.message : err);
     return NextResponse.json({ error: 'No s\'ha pogut carregar' }, { status: 500 });

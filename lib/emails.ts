@@ -10,7 +10,7 @@ import nodemailer from 'nodemailer';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@factorotc.com';
 
-interface EmailResult { success: boolean; error?: string }
+export interface EmailResult { success: boolean; error?: string }
 
 /** Adreça pública de l'app per als enllaços dels correus (la de Vercel si no hi ha domini propi). */
 export function appUrl(): string {
@@ -30,7 +30,9 @@ export function emailTransport(): 'gmail' | 'resend' | null {
 let gmail: nodemailer.Transporter | null = null;
 
 /** Envia un correu pel sistema configurat. Mai llença: retorna l'error en text. */
-async function deliver(to: string, subject: string, html: string): Promise<EmailResult> {
+export interface EmailAttachment { filename: string; content: Buffer; contentType?: string }
+
+async function deliver(to: string, subject: string, html: string, attachments?: EmailAttachment[]): Promise<EmailResult> {
   const t = emailTransport();
   if (!t) { console.log('[email] no configurat:', subject); return { success: false, error: NO_KEY_ERROR }; }
   try {
@@ -40,11 +42,11 @@ async function deliver(to: string, subject: string, html: string): Promise<Email
         host: 'smtp.gmail.com', port: 465, secure: true,
         auth: { user, pass: process.env.GMAIL_APP_PASSWORD!.replace(/\s+/g, '') },
       });
-      await gmail.sendMail({ from: `Factor OTC <${user}>`, to, subject, html });
+      await gmail.sendMail({ from: `Factor OTC <${user}>`, to, subject, html, attachments });
       return { success: true };
     }
     const from = `Factor OTC <${process.env.RESEND_FROM_EMAIL ?? process.env.FROM_EMAIL ?? 'onboarding@resend.dev'}>`;
-    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from, to, subject, html });
+    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from, to, subject, html, attachments: attachments?.map(a => ({ filename: a.filename, content: a.content })) });
     return error ? { success: false, error: error.message } : { success: true };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -126,7 +128,7 @@ export async function sendReportReady(to: string, name: string, username?: strin
   const subject = 'El teu informe inicial ja està llest';
   const first = esc(name.split(' ')[0] || name);
   const body = `${h2(`Hola, ${first}`)}
-    ${p_('El teu assessor t\'ha preparat l\'informe inicial: la foto de la teva situació, els teus objectius i la proposta de cartera.')}
+    ${p_('L\'Aitor t\'ha preparat l\'informe inicial: la foto de la teva situació, els teus objectius i la proposta de cartera.')}
     ${p_('A partir d\'ara també tens accés a tot el teu portal.')}
     ${button(portalLink('/client/informe-inicial', username), 'Veure l\'informe')}
     ${accessHint(username)}
@@ -170,7 +172,7 @@ export async function sendMonthlyReportAvailable(to: string, name: string, perio
   const subject = `El teu informe mensual ja és disponible (${period})`;
   const first = esc(name.split(' ')[0] || name);
   const body = `${h2(`Hola, ${first}`)}
-    ${p_(`Ja tens l'informe mensual (<strong>${esc(period)}</strong>): quant val la teva cartera, com ha anat el mes i el comentari del teu assessor.`)}
+    ${p_(`Ja tens l'informe mensual (<strong>${esc(period)}</strong>): quant val la teva cartera, com ha anat el mes i el comentari de l'Aitor.`)}
     ${button(portalLink('/client/cartera', username), 'Veure l\'informe')}
     ${accessHint(username)}
     ${small('Si tens cap pregunta sobre l\'informe, respon a aquest correu.')}`;
@@ -242,4 +244,39 @@ export async function sendPasswordReset(to: string, name: string, resetUrl: stri
     ${button(resetUrl, 'Triar una contrasenya nova')}
     ${small('Si no has demanat res, ignora aquest correu: la teva contrasenya no canviarà.')}`;
   return deliver(to, subject, base(subject, body));
+}
+
+// ─── Avisos interns a l'admin (operació) ──────────────────────────────────────
+
+/** Avís a l'admin: preus de fons que no s'han pogut actualitzar o que s'han d'entrar a mà. */
+export async function sendNavAlertToAdmin(alert: {
+  date: string;
+  problems: { isin: string; name: string; status: string; lastDate: string | null; message?: string }[];
+  error?: string;
+}): Promise<EmailResult> {
+  const subject = alert.error
+    ? `Preus dels fons: la tasca diària ha fallat (${alert.date})`
+    : `Preus dels fons: ${alert.problems.length} ${alert.problems.length === 1 ? 'fons necessita' : 'fons necessiten'} atenció (${alert.date})`;
+  const rows = alert.problems.map(p => `<tr>
+      <td style="padding:6px 8px;border-bottom:1px solid #eef1ef;">${esc(p.name)}<br><span style="font-size:12px;color:#7a8681;">${esc(p.isin)}</span></td>
+      <td style="padding:6px 8px;border-bottom:1px solid #eef1ef;white-space:nowrap;">${esc(p.lastDate ?? '—')}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #eef1ef;">${esc(p.message ?? p.status)}</td></tr>`).join('');
+  const body = `${h2(subject)}
+    ${alert.error ? p_(`Error: ${esc(alert.error)}`) : ''}
+    ${rows ? `<table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-collapse:collapse;">
+      <tr><th align="left" style="padding:6px 8px;">Fons</th><th align="left" style="padding:6px 8px;">Últim preu</th><th align="left" style="padding:6px 8px;">Què passa</th></tr>${rows}</table>` : ''}
+    ${p_('Mentre un fons no tingui preu, les carteres que el tenen es valoren amb l\'últim preu conegut.')}
+    ${button(`${appUrl()}/admin/funds`, 'Obrir els preus dels fons')}`;
+  return deliver(ADMIN_EMAIL, subject, base(subject, body));
+}
+
+/** Còpia de seguretat setmanal de les dades dels clients, com a fitxer adjunt. */
+export async function sendBackupToAdmin(b: { date: string; filename: string; content: Buffer; counts: Record<string, number> }): Promise<EmailResult> {
+  const subject = `Còpia de seguretat setmanal (${b.date})`;
+  const list = Object.entries(b.counts).map(([t, n]) => `<li>${esc(t)}: ${n}</li>`).join('');
+  const body = `${h2(subject)}
+    ${p_('Adjunt tens una còpia de les dades dels clients (sense contrasenyes ni secrets de la verificació en 2 passos). Desa-la en una carpeta teva i esborra aquest correu.')}
+    <ul style="margin:0 0 12px;padding-left:20px;font-size:14px;">${list}</ul>
+    ${small('Per restaurar-la: <code>node scripts/restore-backup.mjs fitxer.json.gz</code> (ho explica el mateix script). Els preus dels fons no hi són: es tornen a descarregar de les gestores.')}`;
+  return deliver(ADMIN_EMAIL, subject, base(subject, body), [{ filename: b.filename, content: b.content, contentType: 'application/gzip' }]);
 }

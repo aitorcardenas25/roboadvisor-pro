@@ -97,7 +97,7 @@ export default function InitialReportPage() {
         {data && !p && (
           <div className={card}>
             <h1 className="text-ink font-semibold text-lg">El teu informe inicial</h1>
-            <p className="text-ink-soft text-sm mt-2">Encara no està llest. Quan l&apos;assessor te l&apos;enviï, aquí veuràs el punt de partida, els teus objectius i la cartera proposada.</p>
+            <p className="text-ink-soft text-sm mt-2">Encara no està llest. Quan l&apos;Aitor te l&apos;enviï, aquí veuràs el punt de partida, els teus objectius i la cartera proposada.</p>
           </div>
         )}
 
@@ -108,7 +108,7 @@ export default function InitialReportPage() {
                 <h1 className="text-ink font-semibold text-lg">El teu informe</h1>
                 <p className="text-ink-soft text-sm mt-1">
                   {history.length > 1
-                    ? 'La teva situació, els teus objectius i la cartera que et proposa l’assessor. Quan l’assessor canvia la proposta, en fa una versió nova i aquí veus sempre la més recent.'
+                    ? 'La teva situació, els teus objectius i la cartera de treball que hem preparat. Quan la proposta canvia, en fa una versió nova i aquí veus sempre la més recent.'
                     : 'La foto del punt de partida: la teva situació, els teus objectius i la cartera que et vam proposar.'}
                 </p>
                 <p className="text-ink-muted text-xs mt-2">
@@ -237,7 +237,7 @@ export default function InitialReportPage() {
               </div>
               {p.adminNote && (
                 <div className="mt-4 rounded-lg border border-line px-4 py-3">
-                  <p className="text-ink-muted text-[11px]">Comentari de l&apos;assessor</p>
+                  <p className="text-ink-muted text-[11px]">Comentari de l&apos;Aitor</p>
                   <p className="text-ink-soft text-sm mt-1">{p.adminNote}</p>
                 </div>
               )}

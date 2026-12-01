@@ -85,7 +85,7 @@ export default function TaxReportView({ url }: { url: string }) {
                   <td className={TD}>
                     {s.name}<span className="text-ink-muted"> · {s.isin}</span>
                     {s.partialTransfer && <span className="block text-ink-muted text-[11px]">Part d&apos;un traspàs no reinvertida</span>}
-                    {s.washSale && <span className="block text-warning/90 text-[11px]">Recompra del mateix fons en menys d&apos;un any: la pèrdua es pot haver de diferir</span>}
+                    {s.washSale && <span className="block text-warning/90 text-[11px]">Recompra del mateix {s.washSaleWindow === '2 mesos' ? 'ETF en menys de 2 mesos' : 'fons en menys d\u2019un any'}: la pèrdua es pot haver de diferir</span>}
                   </td>
                   <td className={`${TD} text-right tabular-nums`}>{qty(s.quantity)}</td>
                   <td className={`${TD} whitespace-nowrap`}>{s.acquiredFrom === s.acquiredTo ? fdate(s.acquiredFrom) : `${fdate(s.acquiredFrom)} – ${fdate(s.acquiredTo)}`}</td>

@@ -361,7 +361,7 @@ const EvolutionChart = memo(function EvolutionChart({
           <p className="text-ink-muted text-xs mt-0.5">
             {fromNavs ? `Valor ${desc}, amb els valors liquidatius oficials dels fons`
               : valuation?.points.length === 1 ? 'Amb els valors liquidatius oficials dels fons'
-              : 'Snapshots registrats per l\u2019assessor'}
+              : 'Valors registrats per Factor OTC'}
           </p>
         </div>
         {fromNavs && (
@@ -427,8 +427,8 @@ const EvolutionChart = memo(function EvolutionChart({
         <EmptyChart text={valuation?.points.length === 1
           // Posicions entrades sense compres amb data (p. ex. Excel sense la fulla «Moviments»):
           // la cartera es comença a seguir el dia que es registra, i encara no hi ha un segon dia.
-          ? `La cartera es comença a seguir el ${new Date(valuation.points[0].date + 'T00:00:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long' })}. El gràfic es dibuixarà sol amb els valors liquidatius dels propers dies. Si vols veure-la des del dia de la compra, l'assessor ha de registrar les compres amb la seva data.`
-          : 'El gràfic apareixerà quan hi hagi preus oficials de tots els fons o l\'assessor registri snapshots de la cartera'} />
+          ? `La cartera es comença a seguir el ${new Date(valuation.points[0].date + 'T00:00:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long' })}. El gràfic es dibuixarà sol amb els valors liquidatius dels propers dies. Si vols veure-la des del dia de la compra, cal registrar les compres amb la seva data.`
+          : 'El gràfic apareixerà quan hi hagi preus oficials de tots els fons o es registrin valors de la cartera'} />
       )}
 
       {fromNavs && (
@@ -614,7 +614,7 @@ const ExecutiveSummary = memo(function ExecutiveSummary({
 
       {portfolio.recommendations && (
         <div className="mt-4 pt-4 border-t border-line">
-          <p className="text-ink-muted text-[10px] mb-2">Recomanació de l&apos;assessor</p>
+          <p className="text-ink-muted text-[10px] mb-2">Pla acordat</p>
           <p className="text-ink-soft text-xs leading-relaxed line-clamp-4">{portfolio.recommendations}</p>
         </div>
       )}
@@ -773,7 +773,7 @@ function NewProposalNotice({ p }: { p: PendingProposal }) {
     <a href="/client/informe-inicial"
       className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent/5 px-4 py-3 hover:border-accent transition-colors">
       <div>
-        <p className="text-ink text-sm font-medium">L&apos;assessor t&apos;ha enviat una proposta nova (versió {p.version}{when ? `, ${when}` : ''})</p>
+        <p className="text-ink text-sm font-medium">Factor OTC t&apos;ha enviat una proposta nova (versió {p.version}{when ? `, ${when}` : ''})</p>
         <p className="text-ink-muted text-xs mt-0.5">
           Aquí continues veient els fons que tens ara. Quan es facin les compres i vendes de la proposta, la cartera s&apos;actualitzarà.
         </p>
@@ -823,7 +823,7 @@ function ReportsSection({ portfolioId }: { portfolioId: string }) {
         </svg>
       </div>
       <p className="text-ink-muted text-sm">Encara no hi ha cap informe mensual</p>
-      <p className="text-ink-muted text-xs">El teu assessor publicarà els informes mensuals aquí.</p>
+      <p className="text-ink-muted text-xs">Els informes mensuals apareixeran aquí.</p>
     </div>
     </div>
   );
@@ -901,7 +901,7 @@ function EmptyPortfolio({ name }: { name: string }) {
       <main className="max-w-md mx-auto px-4 py-16 text-center">
         <h1 className="text-ink font-bold text-xl mb-2">Encara no hi ha cap inversió</h1>
         <p className="text-ink-muted text-sm leading-relaxed mb-6">
-          Quan compris els fons de la teva proposta i el teu assessor ho registri, aquí veuràs quant val la teva cartera i com evoluciona.
+          Quan compris els fons de la teva proposta i es registri a l'app, aquí veuràs quant val la teva cartera i com evoluciona.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <a href="/client/informe-inicial"
@@ -1063,7 +1063,7 @@ export default function ClientCarteraPage() {
             {visibleNotes.length > 0 && (
               <div className="bg-surface border border-accent/10 rounded-lg p-5">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-ink font-semibold text-sm">Última nota de l&apos;assessor</h3>
+                  <h3 className="text-ink font-semibold text-sm">Última nota de l&apos;Aitor</h3>
                   {visibleNotes.length > 1 && (
                     <button onClick={() => setTab('notes')}
                       className="text-accent/42 hover:text-accent/72 text-xs transition-colors">
@@ -1105,7 +1105,7 @@ export default function ClientCarteraPage() {
             {activeHoldings.length === 0 && pendingHoldings.length === 0 ? (
               <TabEmpty
                 text="Sense posicions assignades"
-                sub="El teu assessor afegirà les posicions quan la cartera sigui operativa."
+                sub="Les posicions s'afegiran quan la cartera sigui operativa."
               />
             ) : (
               <>
@@ -1200,8 +1200,8 @@ export default function ClientCarteraPage() {
         {tab === 'notes' && (
           visibleNotes.length === 0 ? (
             <TabEmpty
-              text="Sense notes de l'assessor"
-              sub="Les notes apareixeran aquí quan el teu assessor les publiqui."
+              text="Sense notes de l'Aitor"
+              sub="Les notes apareixeran aquí quan l'Aitor les publiqui."
             />
           ) : (
             <div className="pt-2">
