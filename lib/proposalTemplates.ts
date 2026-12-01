@@ -10,7 +10,7 @@
 // oficials a fund_navs, perquè la proposta es pugui aprovar.
 
 import { fundToItem, type NavPerformanceMap, type ProposalItem, type ProposalProfile } from './proposalMath';
-import { analyzeBudget, emergencyMonths, pickFinanceFields, type BudgetInput } from './budget';
+import { analyzeBudget, emergencyFund, emergencyMonths, monthlySpending, pickFinanceFields, type BudgetInput } from './budget';
 
 export interface ProposalTemplate {
   id:          string;
@@ -214,17 +214,14 @@ export function emergencyCheck(personal: Record<string, unknown> = {}): Emergenc
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   // Sense ingressos analyzeBudget no calcula res; el coixí només necessita estalvi i despeses.
   // Un desglossament incomplet no compta (com a analyzeBudget): cal el total o bé fixes i variables.
-  const fixed = num(personal.monthlyFixedExpenses), variable = num(personal.monthlyVariableExpenses);
-  const spending = a?.totalSpending ?? (
-    num(personal.monthlyExpenses)
-    ?? (fixed !== null && variable !== null ? fixed + variable + (num(personal.monthlyDebtPayments) ?? 0) : null)
-  );
+  const spending = a?.totalSpending ?? monthlySpending(pickFinanceFields(personal) as BudgetInput);
   const savings = num(personal.currentSavings);
-  const targetMonths = a?.emergency.monthsTarget ?? emergencyMonths(typeof personal.employmentType === 'string' ? personal.employmentType : undefined).months;
-  if (savings === null || !spending || spending <= 0) {
+  const ef = emergencyFund(spending, savings, typeof personal.employmentType === 'string' ? personal.employmentType : undefined);
+  const targetMonths = ef?.monthsTarget ?? emergencyMonths(typeof personal.employmentType === 'string' ? personal.employmentType : undefined).months;
+  if (savings === null || !ef || ef.monthsCovered === null) {
     return { level: 'unknown', months: null, targetMonths, message: 'L\'Excel del client no diu quant estalvi té o quant gasta: comprova que té un fons d\'emergència abans d\'invertir.' };
   }
-  const months = Math.floor(savings / spending * 10) / 10;
+  const months = ef.monthsCovered;
   const m = months.toLocaleString('ca-ES');
   if (months < EMERGENCY_MIN_MONTHS) {
     return { level: 'none', months, targetMonths, message: `El client no té fons d'emergència: l'estalvi cobreix ${m} mesos de despeses (mínim ${EMERGENCY_MIN_MONTHS}, objectiu ${targetMonths}). Abans d'invertir, primer el coixí en un compte remunerat o un monetari.` };

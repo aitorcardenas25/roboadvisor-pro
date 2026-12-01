@@ -12,6 +12,7 @@ import type { ManualPortfolioInput } from './manualReport';
 import { capmReturn, type NavPerformance } from './navMath';
 import { allocationBreakdown } from './fundClassification';
 import { projectScenarios, arithmeticFromGeometric } from './scenarioProjection';
+import { monthlySpending } from './budget';
 
 /** Rendiment calculat amb els preus entrats a mà, per ISIN (lib/fundNavs.ts → getNavPerformanceMap). */
 export type NavPerformanceMap = Record<string, NavPerformance>;
@@ -322,8 +323,12 @@ export function proposalToReportInput(
   const monthlyNet = salaryNet === undefined && other === undefined ? undefined : (salaryNet ?? 0) + (other ?? 0);
   // Des de «Les meves finances» es desen ingressos nets mensuals i despeses fixes + variables
   // (sense annualIncome ni monthlyExpenses): sense això el PDF amagava tot el perfil financer.
-  const fixed = num('monthlyFixedExpenses'), variable = num('monthlyVariableExpenses');
-  const expenses = num('monthlyExpenses') ?? (fixed !== undefined || variable !== undefined ? (fixed ?? 0) + (variable ?? 0) : undefined);
+  // Mateixa definició de despeses que «Les meves finances» i el fons d'emergència (lib/budget.ts):
+  // fixes + variables + quotes de deutes, o la despesa total + quotes.
+  const expenses = monthlySpending({
+    monthlyFixedExpenses: num('monthlyFixedExpenses'), monthlyVariableExpenses: num('monthlyVariableExpenses'),
+    monthlyDebtPayments: num('monthlyDebtPayments'), monthlyExpenses: num('monthlyExpenses'),
+  }) ?? undefined;
   return {
     clientName: client.name, clientEmail: client.email,
     investorProfile: p.profile, objective: p.objective, horizon: p.horizon,
@@ -340,6 +345,7 @@ export function proposalToReportInput(
     deutes:          num('totalDebt'),
     patrimoni:       num('netWorth'),
     fondEmergencia:  num('currentSavings'),
+    employmentType:  typeof personal.employmentType === 'string' ? personal.employmentType : undefined,
     goals:           Array.isArray(personal.goals)
       ? (personal.goals as Record<string, unknown>[])
           .filter(g => typeof g?.description === 'string' && (g.description as string).trim())

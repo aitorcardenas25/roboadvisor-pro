@@ -78,6 +78,53 @@ export function totalMonthlyIncome(q: Pick<BudgetInput, 'monthlyNetIncome' | 'mo
   return (net ?? 0) + (other ?? 0);
 }
 
+/**
+ * Despesa mensual que ha de cobrir el fons d'emergència: fixes + variables +
+ * quotes de deutes. Si no hi ha desglossament complet (fixes I variables), la
+ * despesa total + quotes. null si no se sap (no s'inventa res).
+ * És l'única definició de "despeses al mes" per al coixí: la fan servir
+ * «Les meves finances», l'avís de la proposta i l'informe PDF.
+ */
+export function monthlySpending(q: Pick<BudgetInput, 'monthlyFixedExpenses' | 'monthlyVariableExpenses' | 'monthlyDebtPayments' | 'monthlyExpenses'>): number | null {
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const debt = ok(q.monthlyDebtPayments) ? q.monthlyDebtPayments : 0;
+  if (ok(q.monthlyFixedExpenses) && ok(q.monthlyVariableExpenses)) return q.monthlyFixedExpenses + q.monthlyVariableExpenses + debt;
+  if (ok(q.monthlyExpenses)) return q.monthlyExpenses + debt;
+  return null;
+}
+
+export interface EmergencyFund {
+  monthsTarget:  number;
+  basis:         string;
+  /** Despesa mensual de referència (fixes + variables + deutes) */
+  spending:      number;
+  targetAmount:  number;
+  /** Estalvi líquid que el client diu que té; null si no ho sabem */
+  current:       number | null;
+  /** Mesos de despeses que cobreix l'estalvi actual (1 decimal, per sota) */
+  monthsCovered: number | null;
+  gap:           number | null;
+  progressPct:   number | null;
+}
+
+/**
+ * Fons d'emergència: una sola fórmula per a tota l'app.
+ * Objectiu = despesa mensual × mesos segons estabilitat d'ingressos (6 o 12).
+ * Actual = estalvi líquid declarat (currentSavings). Mai el capital a invertir.
+ */
+export function emergencyFund(spending: number | null | undefined, savings: number | null | undefined, employment?: string): EmergencyFund | null {
+  if (typeof spending !== 'number' || !Number.isFinite(spending) || spending <= 0) return null;
+  const { months, basis } = emergencyMonths(employment);
+  const targetAmount = Math.round(spending * months);
+  const current = typeof savings === 'number' && Number.isFinite(savings) ? savings : null;
+  return {
+    monthsTarget: months, basis, spending, targetAmount, current,
+    monthsCovered: current === null ? null : Math.floor((current / spending) * 10) / 10,
+    gap: current === null ? null : Math.max(0, targetAmount - current),
+    progressPct: current === null || targetAmount === 0 ? null : Math.min(100, round((current / targetAmount) * 100, 0)),
+  };
+}
+
 export function analyzeBudget(q: BudgetInput): BudgetAnalysis | null {
   const income = totalMonthlyIncome(q);
   if (income === null || income <= 0) return null;
@@ -116,12 +163,14 @@ export function analyzeBudget(q: BudgetInput): BudgetAnalysis | null {
   checks.push({ key: 'savings', label: 'Taxa d\'estalvi', value: `${savingsRate}%`, reference: '≥ 20 %',
     status: savingsRate >= 20 ? 'verd' : savingsRate >= 10 ? 'ambre' : 'vermell' });
 
-  const { months, basis } = emergencyMonths(q.employmentType);
-  // El coixí cobreix el que cal pagar cada mes: fixes, deutes i variables.
-  const targetAmount = Math.round(totalSpending * months);
+  // El coixí cobreix el que cal pagar cada mes: fixes, deutes i variables (emergencyFund).
+  const ef = emergencyFund(totalSpending, q.currentSavings, q.employmentType);
+  const months = ef?.monthsTarget ?? emergencyMonths(q.employmentType).months;
+  const basis = ef?.basis ?? emergencyMonths(q.employmentType).basis;
+  const targetAmount = ef?.targetAmount ?? 0;
   const current = q.currentSavings ?? null;
   const gap = current === null ? null : Math.max(0, targetAmount - current);
-  const progressPct = current === null || targetAmount === 0 ? null : Math.min(100, round((current / targetAmount) * 100, 0));
+  const progressPct = ef?.progressPct ?? null;
   const monthsToTarget = gap === null ? null : gap === 0 ? 0 : freeMargin > 0 ? Math.ceil(gap / freeMargin) : null;
 
   const nextStep: NextStep = freeMargin <= 0 ? 'reduir-despeses'
