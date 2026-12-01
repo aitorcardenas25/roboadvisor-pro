@@ -41,13 +41,12 @@ test.describe('Investor profiling flow', () => {
 });
 
 test.describe('Rate limiting', () => {
-  test('newsletter subscribe is rate-limited after many requests', async ({ request }) => {
-    // Send 25 requests — should hit the 20/min limit
+  test('public leads endpoint is rate-limited after many requests', async ({ request }) => {
+    // /api/leads limita a 5/min per IP abans de validar el cos: enviem cossos
+    // buits (400, no es desa cap contacte) fins que aparegui un 429.
     const responses: number[] = [];
-    for (let i = 0; i < 25; i++) {
-      const res = await request.post('/api/newsletter/subscribe', {
-        data: { email: `test${i}@exemple.com` },
-      });
+    for (let i = 0; i < 10; i++) {
+      const res = await request.post('/api/leads', { data: {} });
       responses.push(res.status());
     }
     // At least one 429 should appear
