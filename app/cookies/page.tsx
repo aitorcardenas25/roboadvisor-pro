@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { privacyContactEmail } from '@/lib/betaConsent';
 
 export const metadata: Metadata = {
   title: 'Política de Cookies — Factor OTC',
   robots: { index: false, follow: false },
 };
+
+// El correu de contacte surt de les variables d'entorn (vegeu privacyContactEmail).
+export const dynamic = 'force-dynamic';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -105,7 +109,7 @@ export default function CookiesPage() {
         </Section>
 
         <Section title="7. Contacte">
-          <p>Per a qualsevol consulta sobre l&apos;ús de cookies: <a href="mailto:privacitat@factorotc.com" className="text-[#c9a84c] hover:underline">privacitat@factorotc.com</a></p>
+          <p>Per a qualsevol consulta sobre l&apos;ús de cookies: <a href={`mailto:${privacyContactEmail()}`} className="text-[#c9a84c] hover:underline">{privacyContactEmail()}</a></p>
           <p className="mt-2">Consulta també la nostra <Link href="/privacitat" className="text-[#c9a84c] hover:underline">Política de Privacitat</Link> per a informació completa sobre el tractament de dades.</p>
         </Section>
       </main>

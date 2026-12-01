@@ -3,6 +3,7 @@
 // exportació de les seves dades (RGPD art. 15 accés i art. 20 portabilitat).
 // Lògica pura: les rutes d'API fan l'autenticació i la persistència.
 import { z } from 'zod';
+import { privacyContactEmail } from './betaConsent';
 
 const MAX_EUR = 10_000_000;
 // null = esborrar el camp ("no ho sé"); undefined = no tocar-lo.
@@ -59,7 +60,7 @@ export function buildDataExport(parts: {
   return {
     exportedAt: (parts.now ?? new Date()).toISOString(),
     service:    'Factor OTC',
-    note:       'Còpia de les teves dades personals (RGPD, art. 15 i 20). Per corregir-les o esborrar-les, escriu a privacitat@factorotc.com o fes-ho des de "Les meves finances".',
+    note:       `Còpia de les teves dades personals (RGPD, art. 15 i 20). Per corregir-les o esborrar-les, escriu a ${privacyContactEmail()} o fes-ho des de "Les meves finances".`,
     account:    parts.account,
     profile:    parts.profile,
     portfolio:  parts.portfolio ?? null,
