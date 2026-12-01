@@ -369,7 +369,7 @@ function Header({ section, client }: { section: string; client: string }) {
 function Footer({ label }: { label?: string }) {
   return (
     <View style={S.footer} fixed>
-      <Text style={{ fontSize: 6.5, color: C.mutedLt, letterSpacing: 0.3 }}>{label ?? 'Factor OTC · Informe de Cartera Personalitzada · Confidencial'}</Text>
+      <Text style={{ fontSize: 6.5, color: C.mutedLt, letterSpacing: 0.3 }}>{label ?? 'Factor OTC · Document de treball orientatiu · Confidencial'}</Text>
       <Text style={{ fontSize: 6.5, color: C.mutedLt }} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
     </View>
   );
@@ -460,7 +460,7 @@ function CoverPage({ d, generatedAt }: { d: ManualPortfolioInput; generatedAt: s
         </View>
 
         <Text style={{ fontSize: 8, color: C.gold, letterSpacing: 3, fontFamily: 'Helvetica-Bold', textTransform: 'uppercase', marginBottom: 18 }}>
-          Informe de Cartera Personalitzada
+          Informe inicial · Document de treball
         </Text>
         <Text style={{ fontSize: 34, fontFamily: 'Helvetica-Bold', color: C.white, lineHeight: 1.15, marginBottom: 10, letterSpacing: -0.5 }}>{d.clientName}</Text>
         {/* Sense subtítol (perfil · objectiu): el perfil ja surt a sota, a «Perfil inversor». */}
@@ -500,6 +500,62 @@ function CoverPage({ d, generatedAt }: { d: ManualPortfolioInput; generatedAt: s
 }
 
 // ─── PAGE 2: RESUM EXECUTIU ───────────────────────────────────────────────────
+// ─── PAGE 1b: EN 1 MINUT ──────────────────────────────────────────────────────
+// Revisió 2026-12-01: l'informe té 12–14 pàgines i els clients de la beta són
+// joves amb poc coneixement. Aquesta pàgina resumeix el que han de saber i fer,
+// sense jerga, abans de tot el detall.
+function QuickSummaryPage({ d }: { d: ManualPortfolioInput }) {
+  const c = compute(d);
+  const funds = d.assets.filter(a => a.weight > 0);
+  const bonds = c.rfPct + c.cashPct;
+  const badYear = c.sc.badYearReturn;
+  const badYearEur = d.initialAmount > 0 && badYear < 0 ? fEur(d.initialAmount * badYear / 100) : null;
+  const costYear = c.terKnown && d.initialAmount > 0 ? fEur(d.initialAmount * c.wt / 100) : null;
+  const shortCushion = !c.isEst && c.efundMonthsCov != null && c.efundMonthsCov < c.efundMonths;
+  const platforms = [...new Set(funds.map(a => a.platform).filter(Boolean))];
+
+  const where = c.isEst
+    ? 'Encara no tenim els teus ingressos i despeses: aquesta part es completarà quan ens els passis.'
+    : `Ingresses ${fEur(c.income)} al mes i en gastes ${fEur(c.expenses)}. Després d'aportar ${fEur(d.monthlyAmount)} a la inversió, et queden ${fEur(c.surplus)} al mes.${c.efundMonthsCov != null ? ` El teu estalvi líquid cobreix ${fNum(c.efundMonthsCov, 1)} mesos de despeses (objectiu: ${c.efundMonths}).` : ''}`;
+  const what = `${funds.length} ${funds.length === 1 ? 'fons' : 'fons'}: ${fW(c.rvPct)} en borsa i ${fW(bonds)} en bons o diners a curt termini. ${fEur(d.initialAmount)} al principi i ${fEur(d.monthlyAmount)} cada mes durant ${d.horizon} anys.${costYear ? ` Els fons cobren uns ${fTer(c.wt)} l'any (uns ${costYear} l'any sobre l'import inicial).` : ''}`;
+  const risk = `En un any dolent (1 de cada 20) la cartera pot baixar un ${fPct(Math.abs(badYear))}${badYearEur ? `, és a dir, uns ${badYearEur.replace('-', '')} sobre l'import inicial` : ''}. Al cap de ${d.horizon} anys, en ${fPct(c.sc.probabilityOfLoss)} de les simulacions acabes amb menys diners dels que has posat. Si veure una baixada així et faria vendre, digues-ho abans d'invertir.`;
+  const steps = [
+    ...(shortCushion ? [`Primer, completa el fons d'emergència fins a ${fEur(c.efundTarget)} en un compte remunerat. Fins llavors, no inverteixis l'import inicial.`] : []),
+    'Llegeix la fitxa de cada fons i les caigudes que han tingut en el passat (pàgines següents).',
+    'Decideix tu. Si alguna cosa no l\'entens o no et quadra, no inverteixis i pregunta.',
+    platforms.length ? `Si decideixes invertir, ho fas tu a la teva plataforma (${platforms.join(', ')}). Factor OTC no toca els teus diners.` : 'Si decideixes invertir, ho fas tu a la teva plataforma. Factor OTC no toca els teus diners.',
+    'Avisa\'ns quan ho hagis fet per fer-ne el seguiment amb preus oficials.',
+  ];
+
+  const block = (title: string, text: string) => (
+    <View style={{ borderLeftWidth: 2, borderLeftColor: C.gold, paddingLeft: 12, marginBottom: 16 }}>
+      <Text style={[S.body1, S.bold, { marginBottom: 4 }]}>{title}</Text>
+      <Text style={[S.body1, { lineHeight: 1.6 }]}>{text}</Text>
+    </View>
+  );
+
+  return (
+    <Page size="A4" style={S.page}>
+      <Header section="En 1 minut" client={d.clientName} />
+      <Footer />
+      <View style={S.body}>
+        <SectionTitle tag="En 1 minut" title="El teu informe en 1 minut"
+          intro="El més important, en llenguatge planer. La resta de pàgines són el detall per si el vols consultar." />
+        {block('On ets ara', where)}
+        {block('Què hem preparat', what)}
+        {block('Què pot anar malament', risk)}
+        <View style={{ borderLeftWidth: 2, borderLeftColor: C.gold, paddingLeft: 12, marginBottom: 16 }}>
+          <Text style={[S.body1, S.bold, { marginBottom: 4 }]}>Què has de fer tu</Text>
+          {steps.map((t, i) => (
+            <Text key={i} style={[S.body1, { lineHeight: 1.6, marginBottom: 2 }]}>{i + 1}. {t}</Text>
+          ))}
+        </View>
+        <Text style={S.body2}>És un document de treball orientatiu, no assessorament financer regulat. Les xifres són estimacions amb dades del passat i no garanteixen res.</Text>
+      </View>
+    </Page>
+  );
+}
+
 function ExecutivePage({ d }: { d: ManualPortfolioInput }) {
   const c = compute(d);
 
@@ -1854,6 +1910,7 @@ export function ManualReportPDF({ data, generatedAt, drawdowns }: Props) {
       creator="Factor OTC Admin"
       producer="@react-pdf/renderer v4">
       <CoverPage             d={data} generatedAt={generatedAt} />
+      <QuickSummaryPage      d={data} />
       <ExecutivePage         d={data} />
       {/* Sense ingressos i despeses reals no es mostren: abans s'inventaven a partir de l'aportació */}
       {hasRealFinances(data) && <FinancialProfilePage  d={data} />}
