@@ -13,21 +13,40 @@ const CARD = 'bg-surface border border-line rounded-xl p-5';
 const TH = 'text-left text-ink-muted text-[11px] font-medium pb-2 pr-3 whitespace-nowrap';
 const TD = 'py-1.5 pr-3 text-ink text-xs';
 
+/** Missatge de la pestanya Fiscalitat mentre l'informe IRPF està amagat als clients. */
+export function TaxReportComingSoon() {
+  return (
+    <div className={CARD}>
+      <h3 className="text-ink font-semibold mb-1">Informe fiscal (IRPF) · Pròximament</h3>
+      <p className="text-ink-soft text-sm leading-relaxed">
+        Aquí veuràs els guanys i les pèrdues de les teves vendes i traspassos de fons per a la declaració de la renda.
+        Abans de mostrar-lo, el farem revisar per un expert fiscal.
+      </p>
+    </div>
+  );
+}
+
 export default function TaxReportView({ url }: { url: string }) {
   const [report, setReport] = useState<TaxReport | null>(null);
-  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'ok' | 'error' | 'unavailable'>('loading');
   const [year, setYear] = useState<number | null>(null);
 
   useEffect(() => {
     fetch(url, { cache: 'no-store' })
-      .then(async r => { if (!r.ok) throw new Error(); return r.json() as Promise<{ report: TaxReport | null }>; })
-      .then(d => { setReport(d.report); setYear(d.report?.years.at(-1)?.year ?? null); setState('ok'); })
+      .then(async r => {
+        // 404 = l'informe està desactivat al servidor (pendent de revisió experta)
+        if (r.status === 404) { setState('unavailable'); return null; }
+        if (!r.ok) throw new Error();
+        return r.json() as Promise<{ report: TaxReport | null }>;
+      })
+      .then(d => { if (!d) return; setReport(d.report); setYear(d.report?.years.at(-1)?.year ?? null); setState('ok'); })
       .catch(() => setState('error'));
   }, [url]);
 
   const y = useMemo(() => report?.years.find(x => x.year === year) ?? null, [report, year]);
 
   if (state === 'loading') return <div className={`${CARD} h-40`} />;
+  if (state === 'unavailable') return <TaxReportComingSoon />;
   if (state === 'error') return <div className={CARD}><p className="text-negative text-sm">No s&apos;ha pogut carregar l&apos;informe fiscal.</p></div>;
 
   return (
