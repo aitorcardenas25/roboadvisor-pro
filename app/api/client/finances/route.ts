@@ -9,7 +9,7 @@ import { FinanceUpdateSchema, applyFinanceUpdate } from '@/lib/clientData';
 import { logAuditEvent } from '@/lib/auditLog';
 import { rateLimit, rateLimitResponse } from '@/lib/rateLimiter';
 import { recordActivity } from '@/lib/betaActivity';
-import { getClientTarget, previewReadOnly } from '@/lib/clientTarget';
+import { getClientTarget, previewReadOnly, consentRequiredResponse } from '@/lib/clientTarget';
 import { getConsent } from '@/lib/betaConsent';
 
 
@@ -18,6 +18,8 @@ async function sessionUser() { return getClientTarget(); }
 export async function GET() {
   const user = await sessionUser();
   if (!user) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
+  const noConsent = await consentRequiredResponse(user);
+  if (noConsent) return noConsent;
   if (user.role === 'client') recordActivity(user.id, 'finances.view');
   const lead = await findLeadForUser(user.id, user.email);
   return NextResponse.json({ data: pickFinanceFields(lead?.questionnaireData) }, { headers: { 'Cache-Control': 'no-store' } });

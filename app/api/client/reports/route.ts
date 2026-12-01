@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPortfolioByClientId } from '@/lib/clientPortfolios';
 import { getMonthlyReportsByPortfolio } from '@/lib/monthlyReports';
 import { recordActivity } from '@/lib/betaActivity';
-import { getClientTarget } from '@/lib/clientTarget';
+import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 
 
 export async function GET(req: NextRequest) {
@@ -13,6 +13,8 @@ export async function GET(req: NextRequest) {
   if (!userId) {
     return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
   }
+  const noConsent = await consentRequiredResponse(t!);
+  if (noConsent) return noConsent;
 
   const { searchParams } = req.nextUrl;
   // Només l'admin pot demanar un portfolioId concret: un client sempre veu el seu.

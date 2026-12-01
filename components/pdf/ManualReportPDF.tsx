@@ -5,6 +5,7 @@ import {
 } from '@react-pdf/renderer';
 import type { ManualPortfolioInput, ManualAsset } from '@/lib/manualReport';
 import { capmReturn, CAPM_ASSUMPTIONS } from '@/lib/navMath';
+import { EQUITY_LIMITS, MAX_AVG_SRRI, equityLimitIssue, type ProposalProfile } from '@/lib/proposalMath';
 import { projectScenarios, arithmeticFromGeometric } from '@/lib/scenarioProjection';
 import { DRAWDOWN_DISCLAIMER, dateLabel, fallLabel, frequencyLabel, recoveryLabel, type FundDrawdowns } from '@/lib/drawdowns';
 import { allocationBreakdown, allocationNote, assetTypeLabel, classifyFund, managementLabel } from '@/lib/fundClassification';
@@ -56,12 +57,8 @@ const ASSET_COLORS = ['#c9a84c', '#2d4a3a', '#8a7a4a', '#4f6b5c', '#b4ad96', '#6
 type Tone = 'pos' | 'neg' | 'neutral';
 
 // Sense puntuacions MiFID fixes per perfil: no venien de cap qüestionari real.
-const CONSTRAINTS: Record<string, { rvMin: number; rvMax: number; rfMin: number; rfMax: number }> = {
-  conservador: { rvMin: 0,  rvMax: 30,  rfMin: 50, rfMax: 100 },
-  moderat:     { rvMin: 20, rvMax: 60,  rfMin: 30, rfMax: 70  },
-  dinamic:     { rvMin: 50, rvMax: 85,  rfMin: 10, rfMax: 50  },
-  agressiu:    { rvMin: 70, rvMax: 100, rfMin: 0,  rfMax: 30  },
-};
+// Franges de RV/RF: les mateixes que fa servir el control d'adequació de la proposta.
+const CONSTRAINTS: Record<string, (typeof EQUITY_LIMITS)[ProposalProfile]> = EQUITY_LIMITS;
 const BENCHMARK_NAME: Record<string, string> = {
   conservador: 'Bloomberg Global Aggregate Bond',
   moderat:     'MSCI World 40% / Bloomberg Agg 60%',
@@ -283,7 +280,8 @@ function compute(d: ManualPortfolioInput) {
   const r10 = sc.rate10, r50 = sc.rate50, r90 = sc.rate90;
   const wealthMult = p50 / Math.max(1, totalInvested);
 
-  const rf      = 3.5;
+  // Una sola taxa lliure de risc a tot l'informe: la mateixa del CAPM.
+  const rf      = CAPM_ASSUMPTIONS.riskFree;
   const sharpe  = wv > 0 ? parseFloat(((nr - rf) / wv).toFixed(2)) : 0;
   const var95   = parseFloat((-1.645 * wv).toFixed(1));
   const maxDD   = parseFloat((-0.7 * wv).toFixed(1));
@@ -314,6 +312,20 @@ function compute(d: ManualPortfolioInput) {
     sharpe, var95, maxDD, benchR, alpha, basisLabel, allCapm: marks.length > 0 && capmCount === marks.length,
     rvPct, rfPct, cashPct, alloc,
   };
+}
+
+/**
+ * Conclusió d'adequació de l'informe: mira l'SRRI mitjà I la franja de renda
+ * variable del perfil (abans només l'SRRI: un 100 % RV sortia «adequada»).
+ */
+export function suitabilityConclusion(profile: string, srri: number, equityPct: number, profileLabel: string): string {
+  const maxSrri = MAX_AVG_SRRI[profile as ProposalProfile] ?? 7;
+  const rv = equityLimitIssue(profile, equityPct);
+  const base = `La cartera presenta un SRRI ponderat de ${fNum(srri, 1)}/7 i un ${fW(equityPct)} de renda variable.`;
+  if (rv?.level === 'inadequate') return `${base} NO és adequada per al perfil ${profileLabel}: ${rv.message.charAt(0).toLowerCase()}${rv.message.slice(1)}.`;
+  if (srri > maxSrri + 1e-9) return `${base} NO és adequada per al perfil ${profileLabel}: el risc mitjà supera el màxim (SRRI ${fNum(maxSrri, 1)}).`;
+  if (rv) return `${base} És parcialment adequada per al perfil ${profileLabel}: ${rv.message.charAt(0).toLowerCase()}${rv.message.slice(1)}.`;
+  return `${base} És adequada per al perfil ${profileLabel}.`;
 }
 
 // ─── SHARED COMPONENTS ────────────────────────────────────────────────────────
@@ -1296,7 +1308,7 @@ function SuitabilityPage({ d }: { d: ManualPortfolioInput }) {
         <View style={S.cardGold} wrap={false}>
           <Text style={[S.body1, S.bold, { color: C.green, marginBottom: 2 }]}>Conclusió de suitability: {profileLabel}</Text>
           <Text style={S.body2}>
-            La cartera presenta un SRRI ponderat de {fNum(c.wR, 1)}/7 i és {c.wR <= (d.investorProfile === 'conservador' ? 3 : d.investorProfile === 'moderat' ? 4 : d.investorProfile === 'dinamic' ? 5.5 : 7) ? 'adequada' : 'parcialment adequada'} per al perfil {profileLabel}. Rendiment net esperat: {fPct(c.nr)} · Volatilitat: {fPct(c.wv)} · Sharpe: {fNum(c.sharpe, 2)}.
+            {suitabilityConclusion(d.investorProfile, c.wR, c.rvPct, profileLabel)} Rendiment net esperat: {fPct(c.nr)} · Volatilitat: {fPct(c.wv)} · Sharpe: {fNum(c.sharpe, 2)}.
           </Text>
         </View>
       </View>
@@ -1771,7 +1783,7 @@ function MethodologyPage({ d, generatedAt }: { d: ManualPortfolioInput; generate
           {[
             ['Rendiments i volatilitat dels actius', `‡ Rendiment esperat amb el CAPM (Sharpe, 1964): ${fNum(CAPM_ASSUMPTIONS.riskFree, 2)} % (tipus de dipòsit del BCE) + beta × ${fNum(CAPM_ASSUMPTIONS.equityPremium, 2)} % (prima de risc de mercat, Damodaran, gener 2025). La beta surt dels rendiments mensuals dels valors liquidatius oficials de cada fons contra el MSCI World (fins a 5 anys). No es projecta la rendibilitat dels últims anys perquè sobreestimaria el futur. ` + '† Dades històriques reals a 5 anys de la base de dades de Factor OTC. * En absència de sèrie històrica, estimació per indicador SRRI: 1: 2 %, 2: 3,5 %, 3: 5 %, 4: 7 %, 5: 9,5 %, 6: 13 %, 7: 17 % de rendiment anual, amb la volatilitat corresponent.'],
             ['Projecció de cartera', 'Interès compost amb aportació mensual constant. Escenari base = rendiment net esperat (CAPM o, si un actiu no té beta, el seu històric; vegeu ‡ † *). Escenaris = percentils 10, 50 i 90 de 2.000 simulacions Monte Carlo amb rendiments lognormals (moviment brownià geomètric; volatilitat = mitjana ponderada dels fons, sense diversificació). L\'escenari desfavorable pot quedar per sota del capital aportat. Suposa rendiments normals: les crisis reals poden ser pitjors (no és el pitjor cas possible).'],
-            ['Mètriques de risc', 'Correlació estimada segons la classe d\'actiu. VaR 95 % a un any = -1,645 desviacions estàndard. Taxa lliure de risc: 3,5 % (referència BCE). Benchmark: retorns de referència assignats per perfil inversor.'],
+            ['Mètriques de risc', `Correlació estimada segons la classe d'actiu. VaR 95 % a un any = -1,645 desviacions estàndard. Taxa lliure de risc: ${fNum(CAPM_ASSUMPTIONS.riskFree, 2)} % (tipus de dipòsit del BCE, la mateixa del CAPM). Benchmark: retorns de referència assignats per perfil inversor.`],
           ].map(([title, body]) => (
             <View key={title} style={{ borderWidth: 0.5, borderColor: C.line, borderLeftWidth: 2, borderLeftColor: C.gold, padding: 10 }}>
               <Text style={[S.body1, S.bold, { marginBottom: 2 }]}>{title}</Text>

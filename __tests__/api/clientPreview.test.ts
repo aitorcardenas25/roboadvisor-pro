@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Vista del client per a l'admin: les rutes /api/client/* llegeixen les dades del
 // client de la galeta només si la sessió és d'administrador, i no s'hi pot escriure.
 vi.mock('@/lib/supabase', () => ({ getDb: () => null }));
+// Aquests tests miren altres coses: el client ja ha acceptat el consentiment.
+vi.mock('@/lib/betaConsent', async (orig) => ({ ...(await orig<typeof import('@/lib/betaConsent')>()), getConsent: async () => ({ userId: 'x', version: 'v', acceptedAt: '2026-11-01', surveyOptIn: false }) }));
 const session = vi.hoisted(() => ({ current: null as unknown }));
 const jar = vi.hoisted(() => ({ value: undefined as string | undefined }));
 vi.mock('next-auth', () => ({ getServerSession: async () => session.current }));

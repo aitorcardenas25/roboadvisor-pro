@@ -19,6 +19,9 @@ export default function ConsentGate({ children }: { children: React.ReactNode })
   const [survey, setSurvey]     = useState(false);
   const [saving, setSaving]     = useState(false);
   const [error, setError]       = useState('');
+  // El servidor no serveix dades sense consentiment (403): en acceptar-lo es
+  // tornen a muntar les pàgines perquè tornin a demanar les dades.
+  const [mountKey, setMountKey] = useState(0);
 
   useEffect(() => {
     if (status !== 'authenticated' || role !== 'client') return;
@@ -39,6 +42,7 @@ export default function ConsentGate({ children }: { children: React.ReactNode })
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? 'No s\'ha pogut desar.');
       setPayload({ ...payload, required: false });
+      setMountKey(k => k + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No s\'ha pogut desar.');
     } finally {
@@ -65,7 +69,7 @@ export default function ConsentGate({ children }: { children: React.ReactNode })
 
   return (
     <>
-      <div aria-hidden={show ? true : undefined} className={show ? 'pointer-events-none select-none blur-sm' : undefined}>{children}</div>
+      <div key={mountKey} aria-hidden={show ? true : undefined} className={show ? 'pointer-events-none select-none blur-sm' : undefined}>{children}</div>
       {show && payload && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="consent-title">
           <div className="theme-client bg-surface border border-line sm:rounded-xl w-full sm:max-w-xl max-h-[92vh] overflow-y-auto p-5 sm:p-6">

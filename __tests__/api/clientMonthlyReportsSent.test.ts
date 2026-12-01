@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // El client només veu els informes mensuals que l'assessor li ha enviat.
 vi.mock('@/lib/supabase', () => ({ getDb: () => null }));
+// Aquests tests miren altres coses: el client ja ha acceptat el consentiment.
+vi.mock('@/lib/betaConsent', async (orig) => ({ ...(await orig<typeof import('@/lib/betaConsent')>()), getConsent: async () => ({ userId: 'x', version: 'v', acceptedAt: '2026-11-01', surveyOptIn: false }) }));
 const session = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('next-auth', () => ({ getServerSession: async () => session.current }));
 vi.mock('@/lib/authOptions', () => ({ authOptions: {} }));

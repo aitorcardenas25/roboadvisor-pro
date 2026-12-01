@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getPortfolioByClientId } from '@/lib/clientPortfolios';
 import { getMonthlyReportsByPortfolio } from '@/lib/monthlyReports';
 import { recordActivity } from '@/lib/betaActivity';
-import { getClientTarget } from '@/lib/clientTarget';
+import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 
 const Id = z.string().trim().min(1).max(100);
 
@@ -12,6 +12,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const t = await getClientTarget();
   const userId = t?.id;
   if (!userId || (t.role !== 'client' && !t.preview)) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
+  const noConsent = await consentRequiredResponse(t);
+  if (noConsent) return noConsent;
   const parsed = Id.safeParse((await params).id);
   if (!parsed.success) return NextResponse.json({ error: 'Petició no vàlida' }, { status: 400 });
 
