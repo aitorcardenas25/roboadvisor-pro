@@ -91,4 +91,13 @@ describe('Fons d\'emergència: una sola fórmula', () => {
     expect(text).toContain(`Mantenir ${eur(3600)} en compte remunerat o fons monetari (12 mesos de despeses)`);
     expect(text).not.toContain('6 mesos de despeses');
   }, 30000);
+
+  it('PDF: si no es pot calcular el coixí (despeses 0), l\'estalvi declarat es continua mostrant', async () => {
+    // Sense despeses el perfil financer ni es pinta; amb despeses 0 sí, però no hi ha objectiu.
+    const noExp = { monthlyNetIncome: 1200, monthlyExpenses: 0, currentSavings: 3700, employmentType: 'indefinit' };
+    const input = proposalToReportInput(proposal, { name: 'Client Prova', email: 'prova@example.com' }, noExp);
+    const text = await pdfText(input);
+    expect(text).toMatch(new RegExp(`Estalvi líquid \\(fons d'emergència\\) ${eur(3700)}`));
+    expect(text).not.toContain(`${eur(3700)} de ${eur(0)}`);
+  }, 30000);
 });

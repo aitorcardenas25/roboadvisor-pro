@@ -267,8 +267,9 @@ function compute(d: ManualPortfolioInput) {
   // El capital inicial a invertir NO és liquiditat del coixí: abans es barrejaven.
   // Només amb despeses reals: amb despeses estimades no es calcula cap coixí.
   const ef = d.monthlyExpenses ? emergencyFund(d.monthlyExpenses, d.fondEmergencia, d.employmentType) : null;
-  const hasFons          = ef?.current != null;
-  const fonsEmergencia   = ef?.current ?? 0;
+  // L'estalvi declarat es mostra encara que no sapiguem les despeses (llavors només falten objectiu i mesos).
+  const hasFons          = d.fondEmergencia != null && Number.isFinite(d.fondEmergencia);
+  const fonsEmergencia   = hasFons ? d.fondEmergencia as number : 0;
   const efundTarget      = ef?.targetAmount ?? 0;
   const efundMonths      = ef?.monthsTarget ?? 6;
   const efundMonthsCov   = ef?.monthsCovered ?? null;
@@ -694,7 +695,7 @@ function FinancialProfilePage({ d }: { d: ManualPortfolioInput }) {
             <DataRow label="Patrimoni net" value={fEur(c.patrimoniNet)} missing={!c.hasPatrimoni} strong />
             <DataRow
               label="Estalvi líquid (fons d'emergència)"
-              value={c.hasFons ? `${fEur(c.fonsEmergencia)} · ${fNum(c.efundMonthsCov ?? 0, 1)} mesos` : undefined}
+              value={c.hasFons ? (c.efundMonthsCov != null ? `${fEur(c.fonsEmergencia)} · ${fNum(c.efundMonthsCov, 1)} mesos` : fEur(c.fonsEmergencia)) : undefined}
               missing={!c.hasFons}
             />
             <DataRow label="Objectiu del fons d'emergència" value={c.efundTarget > 0 ? `${fEur(c.efundTarget)} · ${c.efundMonths} mesos` : undefined} missing={!(c.efundTarget > 0)} />
