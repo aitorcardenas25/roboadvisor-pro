@@ -26,6 +26,9 @@ export const ADVISOR_FUNDS: UniverseFund[] = [
   { isin: 'LU2305834041', name: 'Invesco Continental European Small Cap Equity A EUR Acc', category: 'RV Europa Small Caps' },
   { isin: 'IE00B42W4L06', name: 'Vanguard Global Small-Cap Index Fund EUR Acc',             category: 'RV Global Small Caps', ter: 0.29, terSource: 'Vanguard, web oficial 18/11/2026' },
   { isin: 'IE0031786696', name: 'Vanguard Emerging Markets Stock Index Fund EUR',           category: 'RV Emergents' },
+  // Classe Investor EUR Acc del mateix fons (mateixa cartera i TER). Afegida
+  // 2026-12-01 perquè és la que surt al cercador de MyInvestor.
+  { isin: 'IE0031786142', name: 'Vanguard Emerging Markets Stock Index Fund Investor EUR Acc', category: 'RV Emergents', ter: 0.23, srri: 6, terSource: 'Vanguard, web oficial 01/12/2026 (OCF/TER; indicador de risc 6)' },
   { isin: 'IE00B8H6X308', name: 'Federated Hermes Asia ex-Japan Equity Fund F Acc',         category: 'RV Àsia ex-Japó' },
   { isin: 'IE00B3VXGD32', name: 'Polar Capital Biotechnology R EUR Dist',                  category: 'RV Salut / Biotecnologia' },
   { isin: 'IE00BM95B621', name: 'Polar Capital Global Technology Fund R EUR Acc',           category: 'RV Tecnologia' },
@@ -56,6 +59,9 @@ export const ADVISOR_FUNDS: UniverseFund[] = [
   { isin: 'IE00B4K48X80', name: 'iShares Core MSCI Europe UCITS ETF EUR Acc',               category: 'RV Europa' },
   { isin: 'IE00BKM4GZ66', name: 'iShares Core MSCI EM IMI UCITS ETF USD Acc',               category: 'RV Emergents' },
   { isin: 'IE00BYWYCC39', name: 'iShares Emerging Markets Index Fund D Acc EUR',            category: 'RV Emergents', ter: 0.2, terSource: 'BlackRock, web oficial 26/11/2026 (despeses corrents)' },
+  // Classe S del mateix fons, més barata (TER 0,16 %), creada el 21/08/2025:
+  // encara no té 3 ni 5 anys d'història pròpia. Afegida 2026-12-01 (MyInvestor).
+  { isin: 'IE000QAZP7L2', name: 'iShares Emerging Markets Index Fund (IE) S Acc EUR',       category: 'RV Emergents', ter: 0.16, terSource: 'BlackRock, web oficial 01/12/2026 (despeses corrents)' },
   { isin: 'LU0292107991', name: 'Xtrackers MSCI EM Asia Screened Swap UCITS ETF 1C',        category: 'RV Àsia emergent' },
   { isin: 'IE00BF4RFH31', name: 'iShares MSCI World Small Cap UCITS ETF USD Acc',           category: 'RV Global Small Caps' },
   { isin: 'IE000F354Q61', name: 'Xtrackers MSCI World Small Cap UCITS ETF 1C',              category: 'RV Global Small Caps' },

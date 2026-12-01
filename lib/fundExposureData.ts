@@ -488,6 +488,8 @@ export const FUND_EXPOSURE: Record<string, FundExposure> = {
 export const EXPOSURE_ALIASES: Record<string, string> = {
   IE00B03HCZ61: 'IE00B03HD191',   // Vanguard Global Stock Investor
   IE00B42W3S00: 'IE00B42W4L06',   // Vanguard Global Small-Cap Investor
+  IE0031786142: 'IE0031786696',   // Vanguard Emerging Markets Investor
+  IE000QAZP7L2: 'IE00BYWYCC39',   // iShares Emerging Markets Index classe S
   LU0714179727: 'LU0329202252',   // JPM Global Dividend (div)
   DE0009848119: 'DE000DWS1U90',   // DWS Top Dividende LD
   IE00B4468526: 'IE00BM95B621',   // Polar Global Technology Dist
