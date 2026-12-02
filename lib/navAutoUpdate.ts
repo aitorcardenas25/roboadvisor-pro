@@ -7,7 +7,7 @@
 import { getDb } from './supabase';
 import { logAuditEventAndWait, getAuditLog } from './auditLog';
 import { lookupIsin } from './fundUniverse';
-import { getMonthEndNavs, getNavs, upsertNavs } from './fundNavs';
+import { deleteNavs, getMonthEndNavs, getNavs, upsertNavs } from './fundNavs';
 import { syncHoldingsToNavs } from './clientPortfolios';
 import type { NavPoint } from './navMath';
 import { updateBtcPrices, type CryptoUpdate } from './cryptoPrices';
@@ -200,6 +200,12 @@ async function updateOne(
     const rows: NavPoint[] = pts.map(p => ({ isin: src.isin, date: p.date, nav: p.nav, currency: p.currency, name }));
     await upsertNavs(rows);
     const latest = rows.at(-1)!;
+    // Càrrega de l'històric: un preu provisional posterior a l'últim de la font
+    // (p. ex. entrat avui abans del tancament de la borsa) es treu; si no, quedaria
+    // com a "últim preu" i el control de continuïtat rebutjaria el tancament real.
+    if (backfill) {
+      for (const p of await getNavs(src.isin, addDays(latest.date, 1))) await deleteNavs(src.isin, p.date);
+    }
     const stale = workdaysAfter(latest.date, ctx.today) > STALE_WORKDAYS;
     return {
       update: { ...base, status: stale ? 'stale' : 'updated', added: rows.length, lastDate: latest.date,
@@ -243,8 +249,9 @@ export async function runNavAutoUpdate(trigger: 'cron' | 'admin', opts: { fetchF
 
   // Fons a actualitzar: els que tenen font i ja tenen l'històric carregat (un fons
   // nou s'ha de carregar primer amb l'històric complet des de «Preus dels fons»).
-  // Les accions i ETF dels clients (amb `historyFrom`) carreguen soles l'històric.
-  const results = await pool(NAV_SOURCES.filter(src => stored.has(src.isin)), CONCURRENCY, async src => {
+  // Les accions i ETF dels clients (amb `historyFrom`) carreguen soles l'històric,
+  // encara que no tinguin cap preu desat (la importació de l'Excel no en crea).
+  const results = await pool(NAV_SOURCES.filter(src => stored.has(src.isin) || !!src.historyFrom), CONCURRENCY, async src => {
     const last = stored.get(src.isin);
     const backfill = src.historyFrom ? needsBackfill(src, await firstStoredDate(src.isin)) : false;
     const since = backfill ? src.historyFrom! : last ? (last.date < ctx.since ? last.date : ctx.since) : ctx.since;

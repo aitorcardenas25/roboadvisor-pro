@@ -87,6 +87,19 @@ describe('runNavAutoUpdate amb accions (sense base de dades)', () => {
     expect(navs.map(n => [n.date, n.nav, n.currency])).toEqual([['2025-01-02', 0.4, 'EUR'], ['2026-12-01', 0.28, 'EUR']]);
   });
 
+  it('carrega l\'històric encara que no hi hagi cap preu desat', async () => {
+    const s = await runNavAutoUpdate('admin', { now: new Date('2026-12-02T12:00:00Z'), fetchFn: fetchFn([['2025-01-02', 4.6], ['2026-12-01', 3.08]]) });
+    expect(s.funds.find(x => x.isin === 'SE0012570448')!.status).toBe('updated');
+    expect(await getNavs('SE0012570448')).toHaveLength(2);
+  });
+
+  it('treu el preu provisional posterior a l\'últim tancament de la font', async () => {
+    // Provisional d'avui (la borsa encara no ha tancat): no pot quedar com a últim preu
+    await upsertNavs([{ isin: 'SE0012570448', date: '2026-12-02', nav: 0.31, currency: 'EUR' }]);
+    await runNavAutoUpdate('admin', { now: new Date('2026-12-02T12:00:00Z'), fetchFn: fetchFn([['2025-01-02', 4.6], ['2026-12-01', 3.08]]) });
+    expect((await getNavs('SE0012570448')).map(n => n.date)).toEqual(['2025-01-02', '2026-12-01']);
+  });
+
   it('un cop carregat, només afegeix els dies nous i comprova la continuïtat', async () => {
     await upsertNavs([
       { isin: 'SE0012570448', date: '2025-01-02', nav: 0.4, currency: 'EUR' },
