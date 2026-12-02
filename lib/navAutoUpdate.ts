@@ -7,12 +7,12 @@
 import { getDb } from './supabase';
 import { logAuditEventAndWait, getAuditLog } from './auditLog';
 import { lookupIsin } from './fundUniverse';
-import { getMonthEndNavs, getNavs, upsertNavs } from './fundNavs';
+import { deleteNavs, getMonthEndNavs, getNavs, upsertNavs } from './fundNavs';
 import { syncHoldingsToNavs } from './clientPortfolios';
 import type { NavPoint } from './navMath';
 import { updateBtcPrices, type CryptoUpdate } from './cryptoPrices';
 import {
-  MANUAL_ONLY, NAV_SOURCES, PROVIDER_LABEL, ecbUsdRates, fetchFeed, usdToEur,
+  MANUAL_ONLY, NAV_SOURCES, PROVIDER_LABEL, ecbRates, fetchFeed, toEur,
   type FeedContext, type FeedDistribution, type FeedPoint, type FeedSource,
 } from './navFeeds';
 
@@ -44,6 +44,8 @@ export interface AutoUpdateSummary {
 export const STALE_WORKDAYS = 3;
 /** Variació màxima acceptada entre dos preus seguits: més és gairebé segur una classe equivocada. */
 const MAX_DAILY_JUMP = 0.15;
+/** Una acció sola sí que pot moure's un 15-40 % en un dia (resultats, notícies): el límit és més ample. */
+const MAX_DAILY_JUMP_STOCK = 0.6;
 /** Diferència màxima entre la font i el preu desat el mateix dia (arrodoniments, canvi del BCE). */
 const MATCH_TOLERANCE = 0.005;
 const LOOKBACK_DAYS = 21;
@@ -109,44 +111,69 @@ export async function applyDistributionAdjustment(
   return 'applied';
 }
 
+/**
+ * Accions i ETF amb `historyFrom`: si els preus desats comencen més tard (p. ex.
+ * només el preu provisional del dia que es va importar la cartera), cal carregar
+ * tota la sèrie de la font des d'aquell dia i substituir els provisionals.
+ */
+export function needsBackfill(src: FeedSource, firstStored: string | null): boolean {
+  if (!src.historyFrom) return false;
+  if (!firstStored) return true;
+  return workdaysAfter(src.historyFrom, firstStored) > STALE_WORKDAYS;
+}
+
+async function firstStoredDate(isin: string): Promise<string | null> {
+  return (await getNavs(isin))[0]?.date ?? null;
+}
+
+type Rates = (currency: string) => Promise<Map<string, number>>;
+
+/** Passa a EUR (canvi del BCE) els preus d'una font que no cotitza en la moneda desada. */
+async function convert(pts: FeedPoint[], storedCurrency: string, rates: Rates): Promise<FeedPoint[]> {
+  if (!pts.some(p => p.currency !== storedCurrency)) return pts;
+  if (storedCurrency !== 'EUR') {
+    throw new Error(`la font dona preus en ${pts.find(p => p.currency !== storedCurrency)!.currency} i a l'app el fons és en ${storedCurrency}`);
+  }
+  const out: FeedPoint[] = [];
+  for (const p of pts) {
+    const v = p.currency === 'EUR' ? p : toEur(p, await rates(p.currency));
+    if (!v) throw new Error(`falta el canvi del BCE per passar el preu de ${p.currency} a euros (${p.date})`);
+    out.push(v);
+  }
+  return out;
+}
+
 async function updateOne(
-  src: FeedSource, ctx: FeedContext, last: NavPoint | undefined, rates: () => Promise<Map<string, number>>,
+  src: FeedSource, ctx: FeedContext, last: NavPoint | undefined, rates: Rates, backfill = false,
 ): Promise<{ update: FundUpdate; latest?: NavPoint }> {
   const name = lookupIsin(src.isin)?.name ?? last?.name ?? src.isin;
   const base = { isin: src.isin, name, source: PROVIDER_LABEL[src.provider], added: 0, lastDate: last?.date ?? null };
-  const after = last?.date ?? '0000-00-00';
+  // Càrrega de l'històric: es tornen a desar tots els dies (els preus provisionals es substitueixen)
+  const after = backfill ? '0000-00-00' : (last?.date ?? '0000-00-00');
   try {
     const feed = await fetchFeed(src, ctx);
-    let pts = feed.points.filter(p => p.date > after);
-    const storedCurrency = last?.currency ?? 'EUR';
-    // USD → EUR amb el canvi del BCE (com a l'històric)
-    if (pts.some(p => p.currency !== storedCurrency)) {
-      if (storedCurrency !== 'EUR' || pts.some(p => p.currency !== 'USD' && p.currency !== 'EUR')) {
-        throw new Error(`la font dona preus en ${pts.find(p => p.currency !== storedCurrency)!.currency} i a l'app el fons és en ${storedCurrency}`);
-      }
-      const r = await rates();
-      const conv = pts.map(p => p.currency === 'USD' ? usdToEur(p, r) : p);
-      if (conv.some(p => !p)) throw new Error('falta el canvi del BCE per passar el preu de dòlars a euros');
-      pts = conv as FeedPoint[];
-    }
+    const storedCurrency = backfill ? 'EUR' : (last?.currency ?? 'EUR');
+    let pts = await convert(feed.points.filter(p => p.date > after), storedCurrency, rates);
     // Control de qualitat 1: el preu de la font el dia de l'últim preu desat ha de
     // coincidir amb el desat (mateixa classe i moneda). Si no, no es desa res.
-    if (last) {
+    // (no s'aplica quan es carrega l'històric: el preu desat era provisional)
+    if (last && !backfill) {
       const same = feed.points.find(p => p.date === last.date);
       if (same) {
         let v: FeedPoint | null = same;
-        if (same.currency !== storedCurrency && same.currency === 'USD' && storedCurrency === 'EUR') v = usdToEur(same, await rates());
+        if (same.currency !== storedCurrency && storedCurrency === 'EUR') v = toEur(same, await rates(same.currency));
         if (v && Math.abs(v.nav / last.nav - 1) > MATCH_TOLERANCE) {
           throw new Error(`el preu de la font del ${last.date} (${v.nav} ${v.currency}) no coincideix amb el desat (${last.nav} ${storedCurrency}); pot ser una altra classe del fons`);
         }
       }
     }
     // Control de qualitat 2: un salt de més del 15 % d'un dia per l'altre no es desa
-    let prev = last?.nav;
+    let prev = backfill ? undefined : last?.nav;
+    const maxJump = src.provider === 'yahoo' ? MAX_DAILY_JUMP_STOCK : MAX_DAILY_JUMP;
     for (const p of pts) {
-      if (prev && Math.abs(p.nav / prev - 1) > MAX_DAILY_JUMP) {
+      if (prev && Math.abs(p.nav / prev - 1) > maxJump) {
         const factors = src.adjustDistributions ? distributionFactors(feed.distributions ?? [], feed.points, after) : [];
-        if (!factors.length) throw new Error(`el preu del ${p.date} (${p.nav}) canvia més d'un ${MAX_DAILY_JUMP * 100} % respecte de l'anterior (${prev}); no s'ha desat`);
+        if (!factors.length) throw new Error(`el preu del ${p.date} (${p.nav}) canvia més d'un ${maxJump * 100} % respecte de l'anterior (${prev}); no s'ha desat`);
       }
       prev = p.nav;
     }
@@ -159,10 +186,10 @@ async function updateOne(
     // Classes de distribució: ajustar l'històric pels dividends nous
     if (src.adjustDistributions && last) {
       // Preus sense ajustar de la font, en la moneda desada (per saber si ja s'ha ajustat)
-      const r = feed.points.some(p => p.currency === 'USD' && storedCurrency === 'EUR') ? await rates() : null;
+      const r = feed.points.some(p => p.currency === 'USD' && storedCurrency === 'EUR') ? await rates('USD') : null;
       const rawStored = new Map<string, number>();
       for (const p of feed.points) {
-        const v = p.currency === storedCurrency ? p : (r && p.currency === 'USD' ? usdToEur(p, r) : null);
+        const v = p.currency === storedCurrency ? p : (r && p.currency === 'USD' ? toEur(p, r) : null);
         if (v) rawStored.set(p.date, v.nav);
       }
       for (const f of distributionFactors(feed.distributions ?? [], feed.points, after)) {
@@ -173,10 +200,17 @@ async function updateOne(
     const rows: NavPoint[] = pts.map(p => ({ isin: src.isin, date: p.date, nav: p.nav, currency: p.currency, name }));
     await upsertNavs(rows);
     const latest = rows.at(-1)!;
+    // Càrrega de l'històric: un preu provisional posterior a l'últim de la font
+    // (p. ex. entrat avui abans del tancament de la borsa) es treu; si no, quedaria
+    // com a "últim preu" i el control de continuïtat rebutjaria el tancament real.
+    if (backfill) {
+      for (const p of await getNavs(src.isin, addDays(latest.date, 1))) await deleteNavs(src.isin, p.date);
+    }
     const stale = workdaysAfter(latest.date, ctx.today) > STALE_WORKDAYS;
     return {
       update: { ...base, status: stale ? 'stale' : 'updated', added: rows.length, lastDate: latest.date,
-        ...(stale ? { message: `l'últim preu publicat és del ${latest.date}` } : {}) },
+        ...(stale ? { message: `l'últim preu publicat és del ${latest.date}` }
+          : backfill ? { message: `històric carregat des del ${rows[0].date} (${rows.length} dies)` } : {}) },
       latest,
     };
   } catch (err) {
@@ -201,15 +235,27 @@ export async function runNavAutoUpdate(trigger: 'cron' | 'admin', opts: { fetchF
   const ctx: FeedContext = { since: addDays(today, -LOOKBACK_DAYS), today, fetchFn: opts.fetchFn };
   // Canvis del BCE des del primer dia que pot fer falta (el fons més endarrerit), amb marge
   const earliest = [...stored.values()].reduce((m, p) => (p.date < m ? p.date : m), ctx.since);
-  let ratesP: Promise<Map<string, number>> | null = null;
-  const rates = () => (ratesP ??= ecbUsdRates(ctx, addDays(earliest < ctx.since ? earliest : ctx.since, -10)));
+  const firstHistory = NAV_SOURCES.reduce((m, s) => (s.historyFrom && s.historyFrom < m ? s.historyFrom : m), earliest);
+  const ratesP = new Map<string, Promise<Map<string, number>>>();
+  const rates: Rates = (cur) => {
+    let p = ratesP.get(cur);
+    if (!p) {
+      p = ecbRates(ctx, cur, addDays(firstHistory < ctx.since ? firstHistory : ctx.since, -10));
+      p.catch(() => ratesP.delete(cur));
+      ratesP.set(cur, p);
+    }
+    return p;
+  };
 
   // Fons a actualitzar: els que tenen font i ja tenen l'històric carregat (un fons
   // nou s'ha de carregar primer amb l'històric complet des de «Preus dels fons»).
-  const results = await pool(NAV_SOURCES.filter(src => stored.has(src.isin)), CONCURRENCY, src => {
+  // Les accions i ETF dels clients (amb `historyFrom`) carreguen soles l'històric,
+  // encara que no tinguin cap preu desat (la importació de l'Excel no en crea).
+  const results = await pool(NAV_SOURCES.filter(src => stored.has(src.isin) || !!src.historyFrom), CONCURRENCY, async src => {
     const last = stored.get(src.isin);
-    const c = { ...ctx, since: last ? (last.date < ctx.since ? last.date : ctx.since) : ctx.since };
-    return updateOne(src, c, last, rates);
+    const backfill = src.historyFrom ? needsBackfill(src, await firstStoredDate(src.isin)) : false;
+    const since = backfill ? src.historyFrom! : last ? (last.date < ctx.since ? last.date : ctx.since) : ctx.since;
+    return updateOne(src, { ...ctx, since }, last, rates, backfill);
   });
   const funds = results.map(r => r.update);
   // Bitcoin: independent dels fons (si falla no n'atura cap)

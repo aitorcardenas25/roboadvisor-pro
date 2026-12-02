@@ -1,7 +1,7 @@
 // Actualització diària dels preus: lectura de les fonts oficials i desat a fund_navs.
 import { describe, it, expect, beforeEach } from 'vitest';
 import ExcelJS from 'exceljs';
-import { parseFeedDate, parseFeedNumber, seriesFromSheet, fetchFeed, usdToEur, weekdaysBetween, NAV_SOURCES, MANUAL_ONLY, type FeedContext } from '@/lib/navFeeds';
+import { parseFeedDate, parseFeedNumber, seriesFromSheet, fetchFeed, usdToEur, weekdaysBetween, NAV_SOURCES, MANUAL_ONLY, STOCK_SOURCES, type FeedContext } from '@/lib/navFeeds';
 import { readSheets, readSpreadsheetMl } from '@/lib/xlsxLite';
 import { distributionFactors, runNavAutoUpdate, workdaysAfter, madridToday, applyDistributionAdjustment } from '@/lib/navAutoUpdate';
 import { upsertNavs, getNavs, __resetNavsForTests } from '@/lib/fundNavs';
@@ -151,8 +151,10 @@ describe('runNavAutoUpdate (sense base de dades)', () => {
     const s = await runNavAutoUpdate('cron', { now: new Date('2026-11-25T12:00:00Z'), fetchFn: vanguardFetch([{ price: 30, asOfDate: '2026-11-24' }]) });
     expect(s.funds.find(x => x.isin === 'IE00B03HD191')!.status).toBe('failed');
     expect(s.funds.find(x => x.isin === 'LU0625737910')!.status).toBe('manual');
-    // Només es miren els fons que ja tenen preus desats
-    expect(s.funds).toHaveLength(2);
+    // Només es miren els fons que ja tenen preus desats (les accions dels clients
+    // amb `historyFrom` sempre es miren: carreguen soles l'històric)
+    const stocks = new Set(STOCK_SOURCES.map(x => x.isin));
+    expect(s.funds.filter(f => !stocks.has(f.isin))).toHaveLength(2);
   });
 });
 
