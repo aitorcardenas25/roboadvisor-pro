@@ -43,6 +43,13 @@ export const PLATFORMS: Platform[] = [
 
 export const PLATFORMS_CHECKED_AT = '2026-11-25';
 
+/**
+ * Fons afegits després de la revisió del 25/11/2026: s'han trobat a MyInvestor
+ * (01/12/2026) però Openbank encara no s'ha comprovat. Queden com a "per
+ * confirmar" a Openbank fins a la propera revisió (llavors es treuen d'aquí).
+ */
+export const OPENBANK_PENDING_CHECK: string[] = ['IE0031786142', 'IE000QAZP7L2'];
+
 type Row = Partial<Record<PlatformId, Availability>>;
 const S: Availability = 'si';
 const N: Availability = 'no';
@@ -52,6 +59,7 @@ export const FUND_PLATFORMS: Record<string, Row> = {
   LU2305834041: { myinvestor: N, openbank: N },   // Invesco Continental European Small Cap A
   IE00B42W4L06: { myinvestor: S, openbank: N },   // Vanguard Global Small-Cap
   IE0031786696: { myinvestor: S, openbank: N },   // Vanguard Emerging Markets
+  IE0031786142: { myinvestor: S },                // Vanguard Emerging Markets Investor (MyInvestor 01/12/2026; Openbank no comprovat)
   IE00B8H6X308: { myinvestor: S, openbank: N },   // Federated Hermes Asia ex-Japan
   IE00B3VXGD32: { myinvestor: S, openbank: S },   // Polar Capital Biotechnology
   IE00BM95B621: { myinvestor: S, openbank: S },   // Polar Capital Global Technology
@@ -70,6 +78,7 @@ export const FUND_PLATFORMS: Record<string, Row> = {
   IE0007987708: { myinvestor: S, openbank: N },   // Vanguard European Stock
   IE00BD0NCM55: { myinvestor: S, openbank: S },   // iShares Developed World Index
   IE00BYWYCC39: { myinvestor: S, openbank: N },   // iShares Emerging Markets Index
+  IE000QAZP7L2: { myinvestor: S },                // iShares Emerging Markets Index classe S (MyInvestor 01/12/2026; Openbank no comprovat)
   DE000DWS1U90: { myinvestor: S, openbank: S },   // DWS Top Dividende LC
   LU0353647737: { myinvestor: N, openbank: S },   // Fidelity European Dividend
   LU2813189938: { myinvestor: S, openbank: N },   // Fidelity Global Defensive Equity

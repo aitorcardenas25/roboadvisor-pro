@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ADVISOR_FUNDS, isValidIsin } from '@/lib/fundUniverse';
-import { FUND_PLATFORMS, PLATFORMS, platformsFor, availableLabel, isExchangeTraded } from '@/lib/fundPlatforms';
+import { FUND_PLATFORMS, PLATFORMS, platformsFor, availableLabel, isExchangeTraded, OPENBANK_PENDING_CHECK } from '@/lib/fundPlatforms';
 
 describe('fundPlatforms', () => {
   it('only lists valid ISINs that are in the advisor list', () => {
@@ -14,7 +14,14 @@ describe('fundPlatforms', () => {
   it('every non-ETF advisor fund has been checked on MyInvestor and Openbank', () => {
     for (const f of ADVISOR_FUNDS.filter(f => !isExchangeTraded(f.name))) {
       expect(FUND_PLATFORMS[f.isin]?.myinvestor, f.isin).toBeDefined();
-      expect(FUND_PLATFORMS[f.isin]?.openbank, f.isin).toBeDefined();
+      if (!OPENBANK_PENDING_CHECK.includes(f.isin)) expect(FUND_PLATFORMS[f.isin]?.openbank, f.isin).toBeDefined();
+    }
+  });
+
+  it('funds pending an Openbank check stay unchecked there (never claimed)', () => {
+    for (const isin of OPENBANK_PENDING_CHECK) {
+      expect(FUND_PLATFORMS[isin]?.myinvestor, isin).toBe('si');
+      expect(FUND_PLATFORMS[isin]?.openbank, isin).toBeUndefined();
     }
   });
 

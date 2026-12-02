@@ -54,12 +54,13 @@ export const NAV_SOURCES: FeedSource[] = [
   s('IE00B03HD191', 'vanguard', '9837'), s('IE0032126645', 'vanguard', '9834'), s('IE0007987708', 'vanguard', '9922'),
   s('IE00B42W4L06', 'vanguard', '9159'), s('IE0031786696', 'vanguard', '9229'), s('IE00B18GC888', 'vanguard', '9197'),
   s('IE0007472115', 'vanguard', '9970'), s('IE00BH65QP47', 'vanguard', '9110'), s('IE00BK5BQT80', 'vanguard', '9679'),
-  s('IE0008248803', 'vanguard', '9927'), s('IE00B03HCZ61', 'vanguard', '9932'),
+  s('IE0008248803', 'vanguard', '9927'), s('IE00B03HCZ61', 'vanguard', '9932'), s('IE0031786142', 'vanguard', '9115'),
   // iShares (identificador de producte a ishares.com)
   s('IE00B4L5Y983', 'ishares', '251882'), s('IE00B4K48X80', 'ishares', '251861'), s('IE00BKM4GZ66', 'ishares', '264659'),
   s('IE00BDBRDM35', 'ishares', '291770'), s('IE00BF4RFH31', 'ishares', '296576'), s('IE00B5BMR087', 'ishares', '253743'),
   s('IE00B6R51Z18', 'ishares', '251909'), s('IE000NFR7C63', 'ishares', '320429'),
   s('IE00BD0NCM55', 'ishares', '287649', { currency: 'EUR' }), s('IE00BYWYCC39', 'ishares', '287635', { currency: 'EUR' }),
+  s('IE000QAZP7L2', 'ishares', '345276', { currency: 'EUR' }),   // classe S EUR (la web la dona en EUR)
   s('IE00B4WXJJ64', 'ishares', '251740', { adjustDistributions: true }),
   s('IE00BJ5JP105', 'ishares', '308904', { adjustDistributions: true }),
   // Xtrackers i DWS
