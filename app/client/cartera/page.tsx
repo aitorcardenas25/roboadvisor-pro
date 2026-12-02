@@ -13,7 +13,7 @@ import type {
 } from '@/lib/clientPortfolios';
 import { computeMetrics, isSoldOut } from '@/lib/clientPortfolios';
 import { aggregatePeriods, type Valuation, type Period } from '@/lib/portfolioValuation';
-import TaxReportView from '@/components/TaxReportView';
+import TaxReportView, { TaxReportComingSoon } from '@/components/TaxReportView';
 import PortfolioExcelButton from '@/components/PortfolioExcelButton';
 import MixHistoryPanel, { type ProposalMix } from '@/components/client/MixHistoryPanel';
 import type { MixHistory } from '@/lib/mixHistory';
@@ -977,8 +977,9 @@ export default function ClientCarteraPage() {
     { id: 'posicions', label: 'Posicions',  cnt: activeHoldings.length        },
     { id: 'moviments', label: 'Moviments',  cnt: portfolio.transactions.length || undefined },
     { id: 'informes',  label: 'Informes'                                       },
-    // Fiscalitat: visible per defecte, amb avís d'orientatiu (es pot apagar per variable)
-    ...(CLIENT_TAX_REPORT_ENABLED ? [{ id: 'fiscal' as Tab, label: 'Fiscalitat' }] : []),
+    // Fiscalitat: la pestanya sempre hi és. Mentre l'informe IRPF estigui amagat
+    // (pendent de revisió experta) mostra "Pròximament" en lloc de les dades.
+    { id: 'fiscal',    label: 'Fiscalitat'                                    },
     { id: 'notes',     label: 'Notes',      cnt: visibleNotes.length || undefined },
   ];
 
@@ -1194,7 +1195,9 @@ export default function ClientCarteraPage() {
         {tab === 'informes' && <ReportsSection portfolioId={portfolio.id} />}
 
         {/* FISCALITAT */}
-        {tab === 'fiscal' && CLIENT_TAX_REPORT_ENABLED && <TaxReportView url="/api/client/tax-report" />}
+        {tab === 'fiscal' && (CLIENT_TAX_REPORT_ENABLED
+          ? <TaxReportView url="/api/client/tax-report" />
+          : <TaxReportComingSoon />)}
 
         {/* ── NOTES ── */}
         {tab === 'notes' && (
