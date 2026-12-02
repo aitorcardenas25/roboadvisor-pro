@@ -20,7 +20,7 @@ export interface FeedResult { points: FeedPoint[]; distributions?: FeedDistribut
 
 export type Provider =
   | 'vanguard' | 'ishares' | 'xtrackers' | 'dws' | 'fidelity' | 'polar' | 'jpm'
-  | 'bestinver' | 'magallanes' | 'azvalor' | 'horos' | 'cobas';
+  | 'bestinver' | 'magallanes' | 'azvalor' | 'horos' | 'cobas' | 'yahoo';
 
 export interface FeedSource {
   isin:     string;
@@ -37,6 +37,13 @@ export interface FeedSource {
    * en euros (coincideix exactament amb l'històric desat).
    */
   currency?: string;
+  /**
+   * Primer dia d'història que ha de tenir a l'app. Si els preus desats comencen
+   * més tard (p. ex. només hi ha el preu entrat a mà el dia que es va importar la
+   * cartera), la propera execució carrega tota la sèrie des d'aquest dia i
+   * substitueix els preus provisionals pels de la font.
+   */
+  historyFrom?: string;
 }
 
 /** Nom de la font per als avisos de l'admin. */
@@ -44,9 +51,30 @@ export const PROVIDER_LABEL: Record<Provider, string> = {
   vanguard: 'vanguard.co.uk', ishares: 'ishares.com', xtrackers: 'etf.dws.com', dws: 'funds.dws.com',
   fidelity: 'fidelity.lu', polar: 'polarcapitalfunds.com', jpm: 'am.jpmorgan.com', bestinver: 'bestinver.es',
   magallanes: 'magallanesvalue.com', azvalor: 'azvalor.com', horos: 'horosam.com', cobas: 'cobasam.com',
+  yahoo: 'finance.yahoo.com (tancament de borsa)',
 };
 
 const s = (isin: string, provider: Provider, key: string, extra: Partial<FeedSource> = {}): FeedSource => ({ isin, provider, key, ...extra });
+
+/**
+ * Accions i ETF que els clients tenen al seu bròquer (Trade Republic, etc.).
+ * No són a l'univers de fons ni a les propostes: només es valoren.
+ * Font: preu de TANCAMENT diari de la borsa principal (Yahoo Finance), en la
+ * moneda de cotització i passat a euros amb el canvi oficial del BCE.
+ * La clau pot portar diversos tíquers separats per "|" (es prova en ordre),
+ * per si l'empresa canvia de tíquer o de borsa.
+ * L'ETF Nifty 50 d'Xtrackers fa servir el valor liquidatiu oficial (etf.dws.com).
+ */
+const STOCKS_FROM = '2025-01-02';   // primera compra de la beta: 03/02/2025 (Trade Republic)
+const st = (isin: string, key: string) => s(isin, 'yahoo', key, { historyFrom: STOCKS_FROM });
+export const STOCK_SOURCES: FeedSource[] = [
+  s('LU0292109690', 'xtrackers', 'LU0292109690', { historyFrom: STOCKS_FROM }),   // Xtrackers Nifty 50 Swap 1C
+  st('US67066G1040', 'NVDA'),  st('US02079K3059', 'GOOGL'), st('US7170811035', 'PFE'),
+  st('US0231351067', 'AMZN'),  st('US5949181045', 'MSFT'),  st('US46222L1089', 'IONQ'),
+  st('CH0334081137', 'CRSP'),  st('US3377381088', 'FISV|FI'), st('US0378331005', 'AAPL'),
+  st('US88160R1014', 'TSLA'),  st('US00724F1012', 'ADBE'),  st('US6655313079', 'NOG'),
+  st('US5533681012', 'MP'),    st('SE0012570448', 'OSSD.ST'),
+];
 
 /** Fonts oficials de cada fons amb preus a l'app. */
 export const NAV_SOURCES: FeedSource[] = [
@@ -91,6 +119,7 @@ export const NAV_SOURCES: FeedSource[] = [
   s('ES0119199000', 'cobas', 'Cobas Internacional', { shareClass: 'C' }), s('ES0124037005', 'cobas', 'Cobas Selección', { shareClass: 'C' }),
   s('ES0113728002', 'cobas', 'Cobas Grandes Compañías', { shareClass: 'C' }), s('ES0119184002', 'cobas', 'Cobas Iberia', { shareClass: 'C' }),
   s('ES0119207001', 'cobas', 'Cobas Renta'),
+  ...STOCK_SOURCES,
 ];
 
 /**
@@ -386,6 +415,47 @@ async function cobas(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
   return { points: [{ date, nav, currency: 'EUR' }] };
 }
 
+/** Resposta de Yahoo /v8/finance/chart → tancaments diaris (sense ajustar per dividends). */
+export function parseYahooChart(json: unknown): FeedPoint[] {
+  const r = (json as { chart?: { result?: unknown[]; error?: { description?: string } | null } })?.chart;
+  if (r?.error) throw new Error(`finance.yahoo.com: ${r.error.description ?? 'error'}`);
+  const res = r?.result?.[0] as {
+    meta?: { currency?: string; exchangeTimezoneName?: string };
+    timestamp?: number[];
+    indicators?: { quote?: { close?: (number | null)[] }[] };
+  } | undefined;
+  if (!res?.meta?.currency) throw new Error('finance.yahoo.com: resposta sense preus');
+  const cur = res.meta.currency;
+  const tz = res.meta.exchangeTimezoneName || 'America/New_York';
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const closes = res.indicators?.quote?.[0]?.close ?? [];
+  // Les borses de Londres de vegades donen penics (GBp): es passen a lliures.
+  const scale = cur === 'GBp' || cur === 'GBX' ? 0.01 : 1;
+  const currency = scale === 0.01 ? 'GBP' : cur.toUpperCase();
+  return (res.timestamp ?? [])
+    .map((t, i) => ({ date: fmt.format(new Date(t * 1000)), nav: Number(closes[i]) * scale, currency }))
+    .filter(p => Number.isFinite(p.nav) && p.nav > 0)
+    .map(p => ({ ...p, nav: Math.round(p.nav * 1e6) / 1e6 }));
+}
+
+async function yahoo(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
+  const p1 = Math.floor(Date.parse(`${ctx.since}T00:00:00Z`) / 1000);
+  const p2 = Math.floor(Date.parse(`${ctx.today}T23:59:59Z`) / 1000);
+  let lastErr: unknown;
+  for (const sym of src.key.split('|')) {
+    for (const host of ['query2', 'query1']) {
+      try {
+        const j = await downloadJson(ctx, `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?period1=${p1}&period2=${p2}&interval=1d&events=split&includePrePost=false`);
+        const points = parseYahooChart(j);
+        // Avui només compta si la borsa ja ha tancat (si no, el preu encara es mou)
+        if (points.length) return { points: points.filter(p => p.date < ctx.today || (j?.chart?.result?.[0]?.meta?.currentTradingPeriod?.regular?.end ?? 0) * 1000 < Date.now()) };
+        lastErr = new Error(`finance.yahoo.com: ${sym} sense preus`);
+      } catch (e) { lastErr = e; }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('finance.yahoo.com: no s\'ha pogut llegir el preu');
+}
+
 /**
  * Sèrie d'un JSON de forma desconeguda: busca la llista més llarga de parells
  * [data, valor] o d'objectes amb una clau de data i una de preu.
@@ -420,7 +490,7 @@ export function pointsFromJson(json: unknown, currency: string): FeedPoint[] {
 }
 
 const FETCHERS: Record<Provider, (src: FeedSource, ctx: FeedContext) => Promise<FeedResult>> = {
-  vanguard, ishares, xtrackers, dws, fidelity, polar, jpm, bestinver, magallanes, azvalor, horos, cobas,
+  vanguard, ishares, xtrackers, dws, fidelity, polar, jpm, bestinver, magallanes, azvalor, horos, cobas, yahoo,
 };
 
 /** Preus oficials d'un fons des de `ctx.since` fins avui (en la moneda de la font). */
@@ -434,7 +504,13 @@ export async function fetchFeed(src: FeedSource, ctx: FeedContext): Promise<Feed
 
 /** Dòlars per euro del BCE (data → canvi) entre dues dates. */
 export async function ecbUsdRates(ctx: FeedContext, from: string): Promise<Map<string, number>> {
-  const csv = await downloadText(ctx, `https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?startPeriod=${from}&endPeriod=${ctx.today}&format=csvdata`);
+  return ecbRates(ctx, 'USD', from);
+}
+
+/** Unitats de `currency` per euro segons el BCE (data → canvi) entre dues dates. */
+export async function ecbRates(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error(`moneda desconeguda: ${currency}`);
+  const csv = await downloadText(ctx, `https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${from}&endPeriod=${ctx.today}&format=csvdata`);
   const lines = csv.trim().split(/\r?\n/);
   const head = lines[0].split(',');
   const di = head.indexOf('TIME_PERIOD'), vi = head.indexOf('OBS_VALUE');
@@ -449,6 +525,12 @@ export async function ecbUsdRates(ctx: FeedContext, from: string): Promise<Map<s
 
 /** Passa un preu en USD a EUR amb el canvi del mateix dia o, si no n'hi ha, del dia publicat anterior (fins a 7 dies). */
 export function usdToEur(p: FeedPoint, rates: Map<string, number>): FeedPoint | null {
+  return toEur(p, rates);
+}
+
+/** Passa un preu en qualsevol moneda a EUR amb el canvi del BCE d'aquesta moneda (mateix dia o anterior, fins a 7 dies). */
+export function toEur(p: FeedPoint, rates: Map<string, number>): FeedPoint | null {
+  if (p.currency === 'EUR') return p;
   for (let i = 0; i <= 7; i++) {
     const d = new Date(new Date(`${p.date}T00:00:00Z`).getTime() - i * 86_400_000).toISOString().slice(0, 10);
     const r = rates.get(d);
