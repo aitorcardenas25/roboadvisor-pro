@@ -69,11 +69,19 @@ export async function saveFeedback(f: FeedbackInput, now = new Date()): Promise<
   return row;
 }
 
-export async function listFeedback(limit = 500): Promise<FeedbackRow[]> {
+/** Totes les opinions, les més recents primer (es llegeixen per blocs de 1.000, el màxim de Supabase). */
+export async function listFeedback(): Promise<FeedbackRow[]> {
   const db = getDb();
-  if (!db) return [..._mem].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
-  const { data, error } = await db.from('client_feedback').select('*').order('created_at', { ascending: false }).limit(limit);
-  if (error || !data) return [];
+  if (!db) return [..._mem].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  type DbRow = { id: string; user_id: string; rating: number; useful: string | null; confusing: string | null; willing_to_pay: string | null; page: string | null; created_at: string };
+  const data: DbRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error } = await db.from('client_feedback').select('*')
+      .order('created_at', { ascending: false }).range(from, from + 999);
+    if (error || !page) return [];
+    data.push(...(page as DbRow[]));
+    if (page.length < 1000) break;
+  }
   return data.map(r => ({
     id: String(r.id), userId: String(r.user_id), rating: Number(r.rating),
     useful: r.useful ?? null, confusing: r.confusing ?? null,
