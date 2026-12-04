@@ -329,6 +329,26 @@ export function valuationSeries(holdings: ValuationHolding[], txs: ValuationTx[]
   return { points: uniq, missing: [], source: 'navs' };
 }
 
+/**
+ * Afegeix (o substitueix) el punt d'avui a la sèrie amb el preu en directe de
+ * les accions i l'últim valor liquidatiu de la resta (fons: ≤45 dies, com sempre).
+ * El dia és el de l'última cotització en directe (hora de Madrid).
+ */
+export function withLivePoint(series: Valuation, holdings: ValuationHolding[], txs: ValuationTx[], navs: NavPoint[], live: Map<string, { isin: string; priceEur: number; time: string }>): Valuation {
+  if (!series.points.length || series.missing.length || !live.size) return series;
+  const madrid = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+  const date = [...live.values()].map(q => madrid(q.time)).sort().at(-1)!;
+  const last = series.points.at(-1)!;
+  if (date < last.date) return series;
+  const extra: NavPoint[] = [...live.values()].map(q => ({ isin: q.isin.toUpperCase(), date, nav: q.priceEur, currency: 'EUR' }));
+  // El preu en directe mana sobre un tancament desat del mateix dia
+  const merged = [...navs.filter(n => !(n.date === date && live.has(n.isin.toUpperCase()))), ...extra];
+  const pt = valuationAt(holdings, txs, merged, [date]).points[0];
+  if (!pt) return series;
+  const points = last.date === date ? [...series.points.slice(0, -1), pt] : [...series.points, pt];
+  return { ...series, points };
+}
+
 // ─── Evolució per períodes (Excel del client) ─────────────────────────────────
 
 export type Period = 'month' | 'quarter' | 'year';

@@ -10,6 +10,7 @@ import type { ClientPortfolio } from '@/lib/clientPortfolios';
 import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 import { getProposals, type ClientProposal } from '@/lib/proposals';
 import { personalProposalsEnabled } from '@/lib/featureFlags';
+import { withLivePrices, liveSummary, type LiveQuote } from '@/lib/liveQuotes';
 
 interface MixResult {
   history: Record<string, MixHistory | null> | null;
@@ -48,7 +49,9 @@ async function loadMixHistory(portfolio: ClientPortfolio, proposal: ClientPropos
   };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  // ?refresh=1: només refresca els preus en directe (la pantalla ho demana cada minut amb la borsa oberta)
+  const refresh = new URL(req.url).searchParams.get('refresh') === '1';
   const t = await getClientTarget();
   const userId = t?.id;
   const role   = t?.role;
@@ -59,18 +62,23 @@ export async function GET() {
   const noConsent = await consentRequiredResponse(t!);
   if (noConsent) return noConsent;
 
-  if (role === 'client') recordActivity(userId, 'portfolio.view');
-  const portfolio = await getPortfolioByClientId(userId);
+  if (role === 'client' && !refresh) recordActivity(userId, 'portfolio.view');
+  const stored = await getPortfolioByClientId(userId);
+  // Accions: preu en directe (Yahoo, memòria 60 s); si falla, el tancament desat
+  let portfolio = stored;
+  let live = new Map<string, LiveQuote>();
+  if (stored?.holdings.length) ({ portfolio, live } = await withLivePrices(stored));
   // Evolució calculada amb els valors liquidatius oficials (fund_navs). Si falla
   // o falten preus, la pàgina fa servir els snapshots de l'assessor.
   let valuation: Valuation | null = null;
   if (portfolio?.holdings.length) {
     try {
-      valuation = await loadValuation(portfolio);
+      valuation = await loadValuation(portfolio, live);
     } catch (err) {
       console.error('[client/portfolio] valoració amb preus oficials:', err instanceof Error ? err.message : err);
     }
   }
+  if (refresh) return NextResponse.json({ portfolio: portfolio ?? null, valuation, live: liveSummary(live) });
   // Última proposta enviada al client (per comparar-la i pel perfil)
   let proposal: ClientProposal | undefined;
   try { proposal = personalProposalsEnabled() ? (await getProposals(userId)).find(p => p.status === 'approved' && !!p.sharedAt) : undefined; }
@@ -97,5 +105,5 @@ export async function GET() {
   // Perfil de l'última proposta enviada: als conservadors la secció surt oberta
   const profile: string | null = drawdowns.length ? proposal?.profile ?? null : null;
   // Never expose other clients' data: server ensures we always query by session userId
-  return NextResponse.json({ portfolio: portfolio ?? null, valuation, history, proposalHistory, drawdowns, profile });
+  return NextResponse.json({ portfolio: portfolio ?? null, valuation, history, proposalHistory, drawdowns, profile, live: liveSummary(live) });
 }
