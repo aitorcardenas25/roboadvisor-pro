@@ -349,6 +349,20 @@ ALTER TABLE client_activity ADD COLUMN IF NOT EXISTS page TEXT;
 CREATE INDEX IF NOT EXISTS idx_client_activity_at   ON client_activity (at DESC);
 CREATE INDEX IF NOT EXISTS idx_client_activity_user ON client_activity (user_id, at DESC);
 
+-- Opinions dels clients de la beta (lib/betaFeedback.ts)
+
+CREATE TABLE IF NOT EXISTS client_feedback (
+  id              TEXT        PRIMARY KEY,
+  user_id         TEXT        NOT NULL,
+  rating          SMALLINT    NOT NULL CHECK (rating BETWEEN 1 AND 5),   -- com d'útil li és
+  useful          TEXT        CHECK (char_length(useful)    <= 2000),     -- què li és més útil
+  confusing       TEXT        CHECK (char_length(confusing) <= 2000),     -- què no entén o milloraria
+  willing_to_pay  TEXT        CHECK (willing_to_pay IN ('no','fins-5','fins-10','mes-10','no-ho-se')),
+  page            TEXT,                                                 -- /client/... on era
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_client_feedback_at ON client_feedback (created_at DESC);
+
 -- ── Preus dels fons entrats a mà (beta, sense API de dades) ───────────────
 -- L'admin hi entra el valor liquidatiu (VL / NAV) de cada fons un cop al mes.
 -- D'aquí surten rendibilitat, volatilitat i caiguda màxima (lib/navMath.ts).
@@ -387,7 +401,7 @@ BEGIN
     'portfolios','reports','newsletter_subscribers','newsletters','users','audit_log',
     'notifications','client_portfolios','client_holdings','client_transactions',
     'portfolio_snapshots','advisor_notes','leads','monthly_reports','stock_reports',
-    'client_proposals','client_consents','client_activity','fund_navs','crypto_prices'
+    'client_proposals','client_consents','client_activity','client_feedback','fund_navs','crypto_prices'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
   END LOOP;
