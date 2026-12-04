@@ -6,7 +6,8 @@ import ExcelJS from 'exceljs';
 import type { ClientPortfolio } from './clientPortfolios';
 import { computeMetrics } from './clientPortfolios';
 import { daysBefore, getNavs } from './fundNavs';
-import { aggregatePeriods, valuationSeries, type Period, type Valuation } from './portfolioValuation';
+import { aggregatePeriods, valuationSeries, withLivePoint, type Period, type Valuation } from './portfolioValuation';
+import type { LiveQuote } from './liveQuotes';
 
 const GREEN = 'FF14281D';
 const EUR   = '#,##0.00 "€"';
@@ -16,14 +17,16 @@ const QTY   = '#,##0.000000';
 export const PERIOD_LABEL: Record<Period, string> = { month: 'Mensual', quarter: 'Trimestral', year: 'Anual' };
 
 /** Valoració amb preus oficials dels fons que té la cartera. */
-export async function loadValuation(portfolio: ClientPortfolio): Promise<Valuation | null> {
+export async function loadValuation(portfolio: ClientPortfolio, live?: Map<string, LiveQuote>): Promise<Valuation | null> {
   if (!portfolio.holdings.length) return null;
   const isins = [...new Set(portfolio.holdings.map(h => (h.assetIsin ?? '').toUpperCase()).filter(Boolean))];
   // Només des d'una mica abans del primer moviment (l'històric complet pot tenir milers de preus)
   const first = [...portfolio.transactions.map(t => t.date), ...portfolio.holdings.map(h => h.createdAt ?? '')].filter(Boolean).sort()[0];
   const since = first ? daysBefore(first, 60) : undefined;
   const navs = (await Promise.all(isins.map(i => getNavs(i, since)))).flat();
-  return valuationSeries(portfolio.holdings, portfolio.transactions, navs);
+  const series = valuationSeries(portfolio.holdings, portfolio.transactions, navs);
+  // Accions amb preu en directe: un punt més, "ara", amb aquests preus (no es desa)
+  return live?.size ? withLivePoint(series, portfolio.holdings, portfolio.transactions, navs, live) : series;
 }
 
 function header(row: ExcelJS.Row) {

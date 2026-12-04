@@ -4,6 +4,8 @@ import { getDb } from './supabase';
 // mateix mil·lisegon (p. ex. una importació d'Excel).
 const rid = () => globalThis.crypto.randomUUID().slice(0, 8);
 
+import type { LiveQuote } from './liveQuotes';
+
 export type OperationType = 'buy' | 'sell' | 'deposit' | 'withdrawal' | 'rebalance';
 
 export interface ClientHolding {
@@ -22,6 +24,8 @@ export interface ClientHolding {
   currency:         string;
   notes?:           string;
   createdAt:        string;
+  /** Accions: cotització en directe aplicada en aquesta lectura (no es desa). */
+  live?:            LiveQuote;
 }
 
 export interface ClientTransaction {

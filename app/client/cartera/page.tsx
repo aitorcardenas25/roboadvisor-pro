@@ -186,12 +186,13 @@ function SkeletonPage() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const HeroSection = memo(function HeroSection({
-  portfolio, metrics, name: _name, valuation,
+  portfolio, metrics, name: _name, valuation, live,
 }: {
   portfolio: ClientPortfolio;
   metrics:   PortfolioMetrics;
   name:      string;
   valuation?: Valuation | null;
+  live?:     LiveInfo | null;
 }) {
   const isPos = metrics.pnlEur >= 0;
   const mPct  = monthlyReturn(portfolio, valuation);
@@ -212,6 +213,7 @@ const HeroSection = memo(function HeroSection({
               <span className="w-1.5 h-1.5 rounded-full bg-positive" />
               Activa
             </span>
+            {live && <LiveBadge live={live} />}
             <span className="text-xs px-2.5 py-1 rounded-full"
               style={{ color: risk.color, border: `1px solid ${risk.color}30`, background: `${risk.color}0e` }}>
               Risc {risk.label}
@@ -623,8 +625,40 @@ const ExecutiveSummary = memo(function ExecutiveSummary({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// PREU EN DIRECTE (accions)
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface LiveInfo { source: string; count: number; latest: string; anyOpen: boolean }
+
+const fTime = (iso: string) => {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  const t = d.toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+  return sameDay ? t : `${d.toLocaleDateString('ca-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })} ${t}`;
+};
+
+const MARKET_LABEL: Record<string, string> = { open: 'borsa oberta', pre: 'abans de l\'obertura', post: 'després del tancament', closed: 'borsa tancada' };
+
+/** Etiqueta a dalt: "En directe · 15:42" (borsa oberta) o "Borsa tancada · últim preu 22:00". */
+function LiveBadge({ live }: { live: LiveInfo }) {
+  const open = live.anyOpen;
+  return (
+    <span className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border"
+      title={`Preu de les accions: ${live.source}, actualitzat cada minut. Els fons tenen un sol valor liquidatiu al dia.`}
+      style={open
+        ? { color: '#1e704c', borderColor: 'rgba(30,112,76,0.3)', background: 'rgba(30,112,76,0.06)' }
+        : { color: '#5f6b66', borderColor: 'rgba(95,107,102,0.3)' }}>
+      <span className={`w-1.5 h-1.5 rounded-full ${open ? 'bg-positive animate-pulse' : 'bg-ink-muted'}`} />
+      {open ? `Accions en directe · ${fTime(live.latest)}` : `Borsa tancada · últim preu ${fTime(live.latest)}`}
+    </span>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // HOLDING CARD
 // ─────────────────────────────────────────────────────────────────────────────
+
+const isStockCategory = (c: string) => /^acci/i.test(c.trim());
 
 const HoldingCard = memo(function HoldingCard({
   h, idx, total,
@@ -696,8 +730,13 @@ const HoldingCard = memo(function HoldingCard({
       </div>
 
       {/* Amb VL oficial ("manual" = sincronitzat de fund_navs) es diu en paraules de quin dia és el preu */}
-      {h.priceLastUpdated && (priceSourceId === 'internal'
-        ? <p className="mt-2 text-[11px] text-ink-muted">Valor liquidatiu oficial del {fDate(h.priceLastUpdated)}</p>
+      {h.live
+        ? <p className="mt-2 text-[11px] text-ink-muted">
+            Cotització de les {fTime(h.live.time)} · {MARKET_LABEL[h.live.marketState] ?? ''}{h.live.exchange ? ` (${h.live.exchange})` : ''}
+            {h.live.currency !== 'EUR' && <> · {h.live.price.toLocaleString('ca-ES', { maximumFractionDigits: 4 })} {h.live.currency} passats a euros</>}
+          </p>
+        : h.priceLastUpdated && (priceSourceId === 'internal'
+        ? <p className="mt-2 text-[11px] text-ink-muted">{isStockCategory(h.assetCategory) ? 'Preu de tancament del' : 'Valor liquidatiu oficial del'} {fDate(h.priceLastUpdated)}</p>
         : <DataSourceBadge source={priceSourceId} updatedAt={h.priceLastUpdated} variant="inline" className="mt-2 block" />)}
     </div>
   );
@@ -937,14 +976,16 @@ export default function ClientCarteraPage() {
   const [proposalMix, setProposalMix] = useState<ProposalMix | null>(null);
   const [drawdowns, setDrawdowns] = useState<{ items: FundDD[]; profile: string | null }>({ items: [], profile: null });
   const [newProposal, setNewProposal] = useState<PendingProposal | null>(null);
+  const [live, setLive]           = useState<LiveInfo | null>(null);
 
   useEffect(() => {
     if (status === 'unauthenticated') { router.push('/login'); return; }
     if (status === 'authenticated') {
       fetch('/api/client/portfolio')
         .then(r => r.json())
-        .then((d: { portfolio: ClientPortfolio | null; valuation?: Valuation | null; history?: Record<string, MixHistory | null> | null; proposalHistory?: ProposalMix | null; drawdowns?: FundDD[]; profile?: string | null }) => {
+        .then((d: { portfolio: ClientPortfolio | null; valuation?: Valuation | null; history?: Record<string, MixHistory | null> | null; proposalHistory?: ProposalMix | null; drawdowns?: FundDD[]; profile?: string | null; live?: LiveInfo | null }) => {
           setPortfolio(d.portfolio ?? null);
+          setLive(d.live ?? null);
           setValuation(d.valuation ?? null);
           setHistory(d.history ?? null);
           setProposalMix(d.proposalHistory ?? null);
@@ -959,6 +1000,26 @@ export default function ClientCarteraPage() {
         .catch(() => {});
     }
   }, [status, router]);
+
+  // Amb alguna borsa oberta, els preus de les accions es refresquen cada minut
+  // (només si la pestanya és visible). Els fons no canvien durant el dia.
+  const liveOpen = !!live?.anyOpen;
+  useEffect(() => {
+    if (!liveOpen) return;
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      fetch('/api/client/portfolio?refresh=1', { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then((d: { portfolio?: ClientPortfolio | null; valuation?: Valuation | null; live?: LiveInfo | null } | null) => {
+          if (!d?.portfolio) return;
+          setPortfolio(d.portfolio);
+          if (d.valuation) setValuation(d.valuation);
+          setLive(d.live ?? null);
+        })
+        .catch(() => {});
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [liveOpen]);
 
   const name = useClientName((session?.user as { name?: string } | undefined)?.name) || 'Client';
 
@@ -1013,7 +1074,7 @@ export default function ClientCarteraPage() {
         {newProposal && <NewProposalNotice p={newProposal} />}
 
         {/* ── Hero ── */}
-        <HeroSection portfolio={portfolio} metrics={metrics} name={name} valuation={valuation} />
+        <HeroSection portfolio={portfolio} metrics={metrics} name={name} valuation={valuation} live={live} />
 
         {/* ── Tabs ── */}
         <div className="flex border-b border-line mb-6 overflow-x-auto">

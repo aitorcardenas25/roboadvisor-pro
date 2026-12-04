@@ -5,6 +5,7 @@
 import { findLeadForUser, createLead, saveLeadQuestionnaire } from './leads';
 import { findUserById } from './users';
 import { computeMetrics, getPortfolioByClientId } from './clientPortfolios';
+import { withLivePrices } from './liveQuotes';
 import { loadValuation } from './portfolioExcel';
 import type { Valuation } from './portfolioValuation';
 import { addItem, updateItem, removeItem, listItems, consolidateWealth, isUnitKind, type WealthItemInput, type ConsolidatedWealth, type WealthItem } from './wealth';
@@ -18,11 +19,13 @@ export async function btcFor(q: Record<string, unknown> | null | undefined): Pro
 export interface WealthPayload { wealth: ConsolidatedWealth; items: WealthItem[]; hasPortfolio: boolean }
 
 export async function buildWealthForUser(userId: string, email?: string | null): Promise<WealthPayload> {
-  const [lead, portfolio] = await Promise.all([findLeadForUser(userId, email), getPortfolioByClientId(userId)]);
+  const [lead, stored] = await Promise.all([findLeadForUser(userId, email), getPortfolioByClientId(userId)]);
+  // Accions amb preu en directe (si falla, el tancament desat)
+  const { portfolio, live } = stored ? await withLivePrices(stored) : { portfolio: stored, live: new Map() };
   const btc = await btcFor(lead?.questionnaireData);
   let valuation: Valuation | null = null;
   if (portfolio?.holdings.length) {
-    try { valuation = await loadValuation(portfolio); }
+    try { valuation = await loadValuation(portfolio, live); }
     catch (err) { console.error('[wealth] valoració amb preus oficials:', err instanceof Error ? err.message : err); }
   }
   const wealth = consolidateWealth({
