@@ -7,7 +7,8 @@
  * i es fa servir en lloc del tancament desat. No es desa res a la base de dades:
  * el preu oficial del dia continua sent el tancament que guarda la tasca diària.
  *
- * Font actual: Yahoo Finance (/v8/finance/chart, sense API oficial). Les seves
+ * Font actual: Yahoo Finance (/v8/finance/chart, sense API oficial). Com a Trade
+ * Republic, es mostra l'últim preu negociat, també abans i després de la sessió. Les seves
  * condicions no permeten l'ús comercial: NOMÉS per a la beta gratuïta. Per
  * canviar a un proveïdor amb llicència n'hi ha prou d'escriure un altre
  * `QuoteProvider` i posar-lo a `PROVIDER` (la resta de l'app no canvia).
@@ -26,7 +27,7 @@ export type MarketState = 'open' | 'pre' | 'post' | 'closed';
 /** Cotització tal com la dona la font, en la moneda de la borsa. */
 export interface RawQuote {
   symbol:      string;
-  price:       number;        // últim preu de la sessió normal
+  price:       number;        // últim preu negociat (inclou abans/després de la sessió)
   currency:    string;        // moneda de cotització (USD, SEK, EUR...)
   time:        number;        // moment del preu (ms)
   marketState: MarketState;
@@ -49,7 +50,7 @@ export interface LiveQuote {
 
 export interface QuoteProvider {
   name: string;
-  /** Últim preu d'un tíquer. Ha de llançar error si no en té. */
+  /** Últim preu negociat d'un tíquer (també fora de la sessió normal). Ha de llançar error si no en té. */
   quote(symbol: string, fetchFn: typeof fetch, now?: number): Promise<RawQuote>;
   /** Unitats de `currency` per 1 euro, al moment. */
   fxPerEur(currency: string, fetchFn: typeof fetch, now?: number): Promise<number>;
@@ -66,12 +67,22 @@ const MAX_JUMP = 0.5;
 export function parseYahooMeta(json: unknown, now = Date.now()): RawQuote {
   const r = (json as { chart?: { result?: unknown[]; error?: { description?: string } | null } })?.chart;
   if (r?.error) throw new Error(`finance.yahoo.com: ${r.error.description ?? 'error'}`);
-  const m = (r?.result?.[0] as { meta?: Record<string, unknown> } | undefined)?.meta as {
+  const res0 = r?.result?.[0] as { meta?: Record<string, unknown>; timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[] }[] } } | undefined;
+  const m = res0?.meta as {
     symbol?: string; currency?: string; regularMarketPrice?: number; regularMarketTime?: number;
     fullExchangeName?: string; exchangeName?: string;
     currentTradingPeriod?: Record<'pre' | 'regular' | 'post', { start: number; end: number } | undefined>;
   } | undefined;
-  const raw = Number(m?.regularMarketPrice);
+  // Com Trade Republic: l'últim preu negociat, també abans i després de la
+  // sessió normal (barres d'1 minut amb includePrePost). Sense barres (cap de
+  // setmana, borsa sense horari estès) → preu de la sessió normal.
+  const ts = res0?.timestamp ?? [];
+  const closes = res0?.indicators?.quote?.[0]?.close ?? [];
+  let i = Math.min(ts.length, closes.length) - 1;
+  while (i >= 0 && !(Number(closes[i]) > 0)) i--;
+  const regTime = Number(m?.regularMarketTime) > 0 ? Number(m!.regularMarketTime) * 1000 : 0;
+  const useBar = i >= 0 && ts[i] * 1000 >= regTime;
+  const raw = useBar ? Number(closes[i]) : Number(m?.regularMarketPrice);
   if (!m?.currency || !Number.isFinite(raw) || raw <= 0) throw new Error('finance.yahoo.com: resposta sense preu');
   // Londres de vegades cotitza en penics (GBp)
   const pence = m.currency === 'GBp' || m.currency === 'GBX';
@@ -81,9 +92,9 @@ export function parseYahooMeta(json: unknown, now = Date.now()): RawQuote {
   const marketState: MarketState = inside('regular') ? 'open' : inside('pre') ? 'pre' : inside('post') ? 'post' : 'closed';
   return {
     symbol: m.symbol ?? '',
-    price: pence ? raw / 100 : raw,
+    price: Math.round((pence ? raw / 100 : raw) * 1e6) / 1e6,
     currency: pence ? 'GBP' : m.currency.toUpperCase(),
-    time: Number(m.regularMarketTime) > 0 ? Number(m.regularMarketTime) * 1000 : now,
+    time: useBar ? ts[i] * 1000 : regTime || now,
     marketState,
     exchange: m.fullExchangeName ?? m.exchangeName,
   };
@@ -99,7 +110,7 @@ async function yahooChart(symbol: string, fetchFn: typeof fetch, now = Date.now(
   let last: unknown;
   for (const host of ['query2', 'query1']) {
     try {
-      return parseYahooMeta(await getJson(fetchFn, `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`), now);
+      return parseYahooMeta(await getJson(fetchFn, `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1m&range=1d&includePrePost=true`), now);
     } catch (e) { last = e; }
   }
   throw last instanceof Error ? last : new Error('finance.yahoo.com: sense resposta');
@@ -123,32 +134,67 @@ export function liveQuotesEnabled(): boolean {
 
 // ─── Memòria curta (per instància del servidor) ───────────────────────────────
 
-interface Entry<T> { at: number; value?: T; error?: boolean; pending?: Promise<T> }
+interface Entry<T> {
+  at:       number;        // últim intent (èxit o error): marca la memòria de 60 s
+  okAt?:    number;        // última lectura BONA: marca el límit de 15 min si després falla
+  value?:   T;
+  error?:   boolean;
+  pending?: Promise<T>;
+}
 const quoteCache = new Map<string, Entry<RawQuote>>();
 const fxCache    = new Map<string, Entry<number>>();
 
+/**
+ * Límit propi de peticions a la font (per instància del servidor): com a molt
+ * MAX_PER_MIN lectures per minut i MAX_PER_DAY per dia. Si s'arriba al límit no
+ * es truca: es fa servir la memòria o el tancament desat.
+ */
+export const MAX_PER_MIN = 60;
+export const MAX_PER_DAY = 3_000;
+const budget = { minute: 0, minuteStart: 0, day: 0, dayKey: '' };
+
+function takeBudget(now: number): boolean {
+  const dayKey = new Date(now).toISOString().slice(0, 10);
+  if (budget.dayKey !== dayKey) { budget.dayKey = dayKey; budget.day = 0; }
+  if (now - budget.minuteStart >= 60_000) { budget.minuteStart = now; budget.minute = 0; }
+  if (budget.minute >= MAX_PER_MIN || budget.day >= MAX_PER_DAY) return false;
+  budget.minute++; budget.day++;
+  return true;
+}
+
+/** Valor bo encara utilitzable (llegit fa menys de 15 min). */
+const fresh = <T>(e: Entry<T> | undefined, now: number): T | null =>
+  e?.value !== undefined && e.okAt !== undefined && now - e.okAt < STALE_OK_MS ? e.value : null;
+
 async function cached<T>(cache: Map<string, Entry<T>>, key: string, load: () => Promise<T>, now: number): Promise<T | null> {
   const e = cache.get(key);
-  if (e?.pending) return e.pending.catch(() => null);
-  if (e && now - e.at < CACHE_MS) return e.error ? (e.value ?? null) : e.value!;
+  if (e?.pending) return e.pending.catch(() => fresh(e, now));
+  if (e && now - e.at < CACHE_MS) return e.error ? fresh(e, now) : e.value!;
+  if (!takeBudget(now)) {
+    console.warn(`[liveQuotes] ${PROVIDER.name} ${key}: límit de peticions assolit → memòria o tancament desat`);
+    return fresh(e, now);
+  }
   const pending = load();
-  cache.set(key, { at: now, value: e?.value, pending });
+  cache.set(key, { ...e, at: now, pending });
   try {
     const value = await pending;
-    cache.set(key, { at: now, value });
+    cache.set(key, { at: now, okAt: now, value });
     return value;
-  } catch {
-    // Error: es recorda 60 s (no es torna a provar a cada visita) i, si hi ha
-    // un valor recent d'abans, es continua fent servir.
-    const keep = e?.value !== undefined && now - (e.at ?? 0) < STALE_OK_MS ? e.value : undefined;
-    cache.set(key, { at: now, value: keep, error: true });
-    return keep ?? null;
+  } catch (err) {
+    // Error: es recorda 60 s (no es torna a provar a cada visita). La lectura
+    // bona anterior només es fa servir si té menys de 15 min (comptats des de
+    // l'última lectura BONA, no des de l'últim error).
+    const keep = fresh(e, now);
+    cache.set(key, { at: now, okAt: e?.okAt, value: e?.value, error: true });
+    console.warn(`[liveQuotes] ${PROVIDER.name} ${key}: error (${err instanceof Error ? err.message : err}) → ${keep !== null ? 'última lectura bona' : 'tancament desat'}`);
+    return keep;
   }
 }
 
 /** Només per als tests. */
 export function __resetLiveQuotes(provider: QuoteProvider = yahooProvider) {
   quoteCache.clear(); fxCache.clear(); PROVIDER = provider;
+  Object.assign(budget, { minute: 0, minuteStart: 0, day: 0, dayKey: '' });
 }
 
 // ─── API ──────────────────────────────────────────────────────────────────────
@@ -170,6 +216,7 @@ export async function getLiveQuotes(isins: string[], fetchFn: typeof fetch = fet
   const out = new Map<string, LiveQuote>();
   if (!liveQuotesEnabled()) return out;
   const wanted = [...new Set(isins.map(i => i.toUpperCase()))].filter(i => STOCK_SYMBOLS.has(i));
+  const missed: string[] = [];
   await Promise.all(wanted.map(async isin => {
     const symbols = STOCK_SYMBOLS.get(isin)!;
     let q: RawQuote | null = null;
@@ -177,11 +224,11 @@ export async function getLiveQuotes(isins: string[], fetchFn: typeof fetch = fet
       q = await cached(quoteCache, sym, () => PROVIDER.quote(sym, fetchFn, now), now);
       if (q) break;
     }
-    if (!q) return;
+    if (!q) { missed.push(isin); return; }
     let fx: number | null = null;
     if (q.currency !== 'EUR') {
       fx = await cached(fxCache, q.currency, () => PROVIDER.fxPerEur(q!.currency, fetchFn, now), now);
-      if (!fx || !(fx > 0)) return;
+      if (!fx || !(fx > 0)) { missed.push(isin); return; }
     }
     const priceEur = Math.round((fx ? q.price / fx : q.price) * 1e6) / 1e6;
     out.set(isin, {
@@ -189,6 +236,8 @@ export async function getLiveQuotes(isins: string[], fetchFn: typeof fetch = fet
       time: new Date(q.time).toISOString(), marketState: q.marketState, exchange: q.exchange, source: PROVIDER.name,
     });
   }));
+  // Traça de la font de cada preu (auditabilitat): directe vs tancament desat
+  if (wanted.length) console.info(`[liveQuotes] font=${PROVIDER.name} directe=${out.size} tancament-desat=${missed.length}${missed.length ? ` (${missed.join(',')})` : ''}`);
   return out;
 }
 
@@ -235,7 +284,8 @@ export async function withLivePrices<P extends { holdings: HoldingLike[] }>(port
 }
 
 /** Resum per a la pantalla: hora de l'últim preu i si alguna borsa és oberta. */
-export interface LiveSummary { source: string; count: number; latest: string; anyOpen: boolean; states: Record<string, MarketState> }
+/** anyOpen: alguna borsa negocia ara (sessió normal o abans/després); regularOpen: alguna en sessió normal. */
+export interface LiveSummary { source: string; count: number; latest: string; anyOpen: boolean; regularOpen: boolean; states: Record<string, MarketState> }
 
 export function liveSummary(live: Map<string, LiveQuote>): LiveSummary | null {
   if (!live.size) return null;
@@ -244,7 +294,8 @@ export function liveSummary(live: Map<string, LiveQuote>): LiveSummary | null {
     source: qs[0].source,
     count: qs.length,
     latest: qs.map(q => q.time).sort().at(-1)!,
-    anyOpen: qs.some(q => q.marketState === 'open'),
+    anyOpen: qs.some(q => q.marketState !== 'closed'),
+    regularOpen: qs.some(q => q.marketState === 'open'),
     states: Object.fromEntries(qs.map(q => [q.isin, q.marketState])),
   };
 }

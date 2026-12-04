@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   parseYahooMeta, getLiveQuotes, applyLiveQuotes, withLivePrices, liveSummary, isLiveStock,
-  __resetLiveQuotes, CACHE_MS, type LiveQuote,
+  __resetLiveQuotes, CACHE_MS, MAX_PER_DAY, type LiveQuote,
 } from '@/lib/liveQuotes';
 import { withLivePoint, valuationSeries } from '@/lib/portfolioValuation';
 
@@ -36,6 +36,20 @@ describe('parseYahooMeta', () => {
     expect(parseYahooMeta(JSON.parse(meta('NVDA', 'USD', 150.57)), CLOSED_AT).marketState).toBe('post');
     expect(parseYahooMeta(JSON.parse(meta('NVDA', 'USD', 150.57)), CLOSED_AT + 6 * 3600_000).marketState).toBe('closed');
   });
+  it('com Trade Republic: abans de l\'obertura dona l\'últim preu negociat (barres amb pre/post)', () => {
+    const preAt = REG.start * 1000 - 3600_000;   // 1 h abans de l'obertura
+    const j = JSON.parse(meta('NVDA', 'USD', 150.57, Date.parse('2026-12-01T21:00:00Z')));
+    j.chart.result[0].timestamp = [preAt / 1000 - 120, preAt / 1000 - 60, preAt / 1000];
+    j.chart.result[0].indicators = { quote: [{ close: [143.5, 143.81, null] }] };
+    const q = parseYahooMeta(j, preAt);
+    expect(q).toMatchObject({ price: 143.81, marketState: 'pre', time: preAt - 60_000 });
+  });
+  it('si les barres són més antigues que el preu de la sessió, mana el de la sessió', () => {
+    const j = JSON.parse(meta('NVDA', 'USD', 150.57, OPEN_AT));
+    j.chart.result[0].timestamp = [OPEN_AT / 1000 - 3600];
+    j.chart.result[0].indicators = { quote: [{ close: [149] }] };
+    expect(parseYahooMeta(j, OPEN_AT)).toMatchObject({ price: 150.57, time: OPEN_AT });
+  });
   it('penics de Londres → lliures; error de Yahoo → excepció', () => {
     expect(parseYahooMeta(JSON.parse(meta('X.L', 'GBp', 1234)), OPEN_AT)).toMatchObject({ price: 12.34, currency: 'GBP' });
     expect(() => parseYahooMeta({ chart: { result: null, error: { description: 'No data found' } } })).toThrow(/No data found/);
@@ -67,6 +81,28 @@ describe('getLiveQuotes', () => {
     await getLiveQuotes(['US67066G1040'], fakeFetch({ NVDA: 150, 'EURUSD=X': 1.08 }), OPEN_AT);
     const q = await getLiveQuotes(['US67066G1040'], fakeFetch({ NVDA: 'fail', 'EURUSD=X': 'fail' }), OPEN_AT + CACHE_MS + 1);
     expect(q.get('US67066G1040')?.price).toBe(150);
+  });
+  it('amb Yahoo caigut, la lectura bona caduca als 15 min des de l\'última BONA (no des de l\'últim error)', async () => {
+    await getLiveQuotes(['US67066G1040'], fakeFetch({ NVDA: 150, 'EURUSD=X': 1.08 }), OPEN_AT);
+    const down = fakeFetch({ NVDA: 'fail', 'EURUSD=X': 'fail' });
+    let t = OPEN_AT;
+    for (let i = 0; i < 14; i++) { t += CACHE_MS + 1_000; expect((await getLiveQuotes(['US67066G1040'], down, t)).size).toBe(1); }
+    t += 2 * (CACHE_MS + 1_000);   // > 15 min des de la lectura bona
+    expect((await getLiveQuotes(['US67066G1040'], down, t)).size).toBe(0);
+  });
+  it('límit diari de peticions: en arribar-hi no es truca i es fa servir el tancament desat', async () => {
+    let calls = 0;
+    __resetLiveQuotes({
+      name: 'Prova',
+      async quote(symbol) { calls++; return { symbol, price: 100, currency: 'USD', time: OPEN_AT, marketState: 'open' }; },
+      async fxPerEur() { calls++; return 1; },
+    });
+    const isins = ['US67066G1040', 'US0378331005', 'US5949181045'];   // 3 accions + 1 canvi = 4 lectures/min
+    const midnight = Date.parse('2026-12-02T00:00:00Z');
+    let last = new Map();
+    for (let i = 0; i < 1000; i++) last = await getLiveQuotes(isins, fetch, midnight + i * (CACHE_MS + 1));
+    expect(calls).toBe(MAX_PER_DAY);
+    expect(last.size).toBe(0);
   });
   it('tíquer antic de reserva (Fiserv FISV|FI)', async () => {
     const q = await getLiveQuotes(['US3377381088'], fakeFetch({ FISV: 'fail', FI: 60, 'EURUSD=X': 1.2 }), OPEN_AT);

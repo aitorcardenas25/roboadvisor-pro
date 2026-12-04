@@ -628,7 +628,7 @@ const ExecutiveSummary = memo(function ExecutiveSummary({
 // PREU EN DIRECTE (accions)
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface LiveInfo { source: string; count: number; latest: string; anyOpen: boolean }
+interface LiveInfo { source: string; count: number; latest: string; anyOpen: boolean; regularOpen?: boolean }
 
 const fTime = (iso: string) => {
   const d = new Date(iso);
@@ -644,12 +644,14 @@ function LiveBadge({ live }: { live: LiveInfo }) {
   const open = live.anyOpen;
   return (
     <span className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border"
-      title={`Preu de les accions: ${live.source}, actualitzat cada minut. Els fons tenen un sol valor liquidatiu al dia.`}
+      title={`Preu de les accions: ${live.source}, actualitzat cada minut, també abans i després de la sessió normal (com Trade Republic). Els fons tenen un sol valor liquidatiu al dia.`}
       style={open
         ? { color: '#1e704c', borderColor: 'rgba(30,112,76,0.3)', background: 'rgba(30,112,76,0.06)' }
         : { color: '#5f6b66', borderColor: 'rgba(95,107,102,0.3)' }}>
       <span className={`w-1.5 h-1.5 rounded-full ${open ? 'bg-positive animate-pulse' : 'bg-ink-muted'}`} />
-      {open ? `Accions en directe · ${fTime(live.latest)}` : `Borsa tancada · últim preu ${fTime(live.latest)}`}
+      {!open ? `Borsa tancada · últim preu ${fTime(live.latest)}`
+        : live.regularOpen ? `Accions en directe · ${fTime(live.latest)}`
+        : `Accions en directe (fora d'horari) · ${fTime(live.latest)}`}
     </span>
   );
 }
@@ -1001,11 +1003,13 @@ export default function ClientCarteraPage() {
     }
   }, [status, router]);
 
-  // Amb alguna borsa oberta, els preus de les accions es refresquen cada minut
-  // (només si la pestanya és visible). Els fons no canvien durant el dia.
-  const liveOpen = !!live?.anyOpen;
+  // Preus de les accions: cada minut amb la borsa oberta i cada 5 min si no
+  // (així es posa en directe sol quan obre o quan Yahoo torna després d'una
+  // caiguda). Només amb la pestanya visible. Els fons no canvien durant el dia.
+  const liveOpen  = !!live?.anyOpen;
+  const hasStocks = !!portfolio?.holdings.some(h => h.quantity > 0 && isStockCategory(h.assetCategory));
   useEffect(() => {
-    if (!liveOpen) return;
+    if (!hasStocks) return;
     const id = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       fetch('/api/client/portfolio?refresh=1', { cache: 'no-store' })
@@ -1017,9 +1021,9 @@ export default function ClientCarteraPage() {
           setLive(d.live ?? null);
         })
         .catch(() => {});
-    }, 60_000);
+    }, liveOpen ? 60_000 : 5 * 60_000);
     return () => clearInterval(id);
-  }, [liveOpen]);
+  }, [liveOpen, hasStocks]);
 
   const name = useClientName((session?.user as { name?: string } | undefined)?.name) || 'Client';
 
