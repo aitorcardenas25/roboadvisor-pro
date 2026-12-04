@@ -14,6 +14,7 @@ import ClientFile                from './ClientFile';
 import NotificationBell          from './NotificationBell';
 import IntegrationsManager        from './IntegrationsManager';
 import BetaPanel                  from './BetaPanel';
+import FeedbackPanel              from './FeedbackPanel';
 import FundNavsManager            from './FundNavsManager';
 import TwoFactorSetup             from './TwoFactorSetup';
 import { SHOW_NON_BETA_FEATURES } from '@/lib/featureFlags';
@@ -37,7 +38,7 @@ type Section = 'avui' | 'clients' | 'fons' | 'informes' | 'beta' | 'sistema';
 type SubTab =
   | 'fons-preus' | 'fons-cataleg'
   | 'informes-mensual' | 'informes-historial'
-  | 'beta-us' | 'beta-contactes'
+  | 'beta-us' | 'beta-opinions' | 'beta-contactes'
   | 'sistema-connexions' | 'sistema-registre' | 'sistema-seguretat';
 
 const SUBTABS: Partial<Record<Section, { id: SubTab; label: string }[]>> = {
@@ -48,6 +49,7 @@ const SUBTABS: Partial<Record<Section, { id: SubTab; label: string }[]>> = {
   informes: [{ id: 'informes-mensual',   label: 'Informe mensual' },
              { id: 'informes-historial', label: 'Historial' }],
   beta:     [{ id: 'beta-us',            label: 'Ús i consentiments' },
+             { id: 'beta-opinions',      label: 'Opinions' },
              { id: 'beta-contactes',     label: 'Contactes' }],
   sistema:  [{ id: 'sistema-connexions', label: 'Connexions' },
              { id: 'sistema-registre',   label: "Registre d'activitat" },
@@ -76,6 +78,7 @@ const LEGACY_TARGETS: Record<string, [Section, SubTab?]> = {
   'monthly-report':    ['informes', 'informes-mensual'],
   reports:             ['informes', 'informes-historial'],
   beta:                ['beta', 'beta-us'],
+  feedback:            ['beta', 'beta-opinions'],
   leads:               ['beta', 'beta-contactes'],
   integrations:        ['sistema', 'sistema-connexions'],
   audit:               ['sistema', 'sistema-registre'],
@@ -220,6 +223,7 @@ export default function AdminDashboard({ onLogout }: Props) {
             {activeSub === 'informes-historial' && <ReportsHistory />}
 
             {activeSub === 'beta-us'            && <BetaPanel />}
+            {activeSub === 'beta-opinions'      && <FeedbackPanel />}
             {activeSub === 'beta-contactes'     && <LeadsManager />}
 
             {activeSub === 'sistema-connexions' && <IntegrationsManager />}
