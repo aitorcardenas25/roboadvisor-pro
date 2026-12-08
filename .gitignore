@@ -42,3 +42,6 @@ next-env.d.ts
 
 # claude code (local tooling state — worktrees, session data)
 .claude/
+
+# Contingut d'Instagram: imatges i vídeos generats (es tornen a generar amb npm run contingut)
+contingut/sortida/
