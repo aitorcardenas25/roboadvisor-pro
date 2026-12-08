@@ -34,7 +34,7 @@ pip3 install faster-whisper          # transcripció en català, funciona sense 
 | `peces/*.mjs` | Una peça = un fitxer: les diapositives i el text del post. Els números es calculen amb les dades, no s'escriuen a mà. |
 | `dades/msci-world-eur.csv` | Valors liquidatius oficials diaris d'un ETF de l'MSCI World en euros (2009-2026), copiats de Supabase. |
 | `lib/series.mjs` | Càlculs: caiguda màxima, recuperació, interès compost amb comissions. Tests a `__tests__/quant/contingutSeries.test.ts`. |
-| `lib/render.mjs` | Converteix les diapositives en PNG de 1080×1350 (format vertical d'Instagram). Tipus: `portada`, `xifra`, `grafic`, `taula`, `llista`, `text`, `lliure`, `tancament`. |
+| `lib/render.mjs` | Converteix les diapositives en JPEG de 1080×1350 (l'únic format d'imatge que admet l'API d'Instagram) (format vertical d'Instagram). Tipus: `portada`, `xifra`, `grafic`, `taula`, `llista`, `text`, `lliure`, `tancament`. |
 | `lib/revisio.mjs` | Revisió automàtica de línies vermelles (sota). Avisa, no corregeix. |
 | `video/subtitular.py` | Transcriu el vídeo en català, posa subtítols grans paraula a paraula i el retalla a 1080×1920. |
 | `publicar/instagram.mjs` | Puja les imatges i publica el carrusel o el reel amb l'API oficial de Meta. Per defecte només fa una prova. |

@@ -1,4 +1,4 @@
-// Converteix diapositives (objectes simples) en imatges PNG de 1080×1350 (format vertical d'Instagram).
+// Converteix diapositives (objectes simples) en imatges JPEG de 1080×1350 (format vertical d'Instagram).
 // Fa servir el Chromium de Playwright: a l'ordinador, un cop "npm install" + "npx playwright install chromium".
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -115,7 +115,7 @@ async function obrirNavegador() {
   catch { return await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); }
 }
 
-/** Genera els PNG d'una peça a dir. Retorna la llista de fitxers. */
+/** Genera els JPEG d'una peça a dir (Instagram només accepta JPEG a l'API de publicació). Retorna la llista de fitxers. */
 export async function renderitzar(peca, dir) {
   mkdirSync(dir, { recursive: true });
   const browser = await obrirNavegador();
@@ -123,8 +123,8 @@ export async function renderitzar(peca, dir) {
   const fitxers = [];
   for (const [i, s] of peca.diapositives.entries()) {
     await page.setContent(htmlDiapositiva(s, i, peca.diapositives.length, peca.serie), { waitUntil: 'load' });
-    const f = join(dir, `${String(i + 1).padStart(2, '0')}.png`);
-    await page.screenshot({ path: f });
+    const f = join(dir, `${String(i + 1).padStart(2, '0')}.jpg`);
+    await page.screenshot({ path: f, type: 'jpeg', quality: 92 });
     fitxers.push(f);
   }
   await browser.close();

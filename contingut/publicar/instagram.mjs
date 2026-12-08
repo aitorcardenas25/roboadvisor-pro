@@ -28,7 +28,7 @@ if (!objectiu || !existsSync(objectiu)) {
 
 const esVideo = statSync(objectiu).isFile() && ['.mp4', '.mov'].includes(extname(objectiu).toLowerCase());
 const fitxerText = iText >= 0 ? args[iText + 1] : esVideo ? objectiu.replace(/\.\w+$/, '.txt') : join(objectiu, 'text.txt');
-const imatges = esVideo ? [] : readdirSync(objectiu).filter((f) => /^\d+\.png$/.test(f)).sort().map((f) => join(objectiu, f));
+const imatges = esVideo ? [] : readdirSync(objectiu).filter((f) => /^\d+\.jpe?g$/i.test(f)).sort().map((f) => join(objectiu, f));
 const text = existsSync(fitxerText) ? readFileSync(fitxerText, 'utf8').trim() : '';
 
 // ---------- comprovacions (també en mode prova) ----------
@@ -74,7 +74,7 @@ async function assegurarCubeta() {
 }
 async function pujar(fitxer, carpeta) {
   const cami = `${carpeta}/${basename(fitxer)}`;
-  const tipus = fitxer.endsWith('.png') ? 'image/png' : fitxer.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4';
+  const tipus = /\.jpe?g$/i.test(fitxer) ? 'image/jpeg' : 'video/mp4'; // l'API d'Instagram només admet JPEG
   const r = await fetch(`${SB}/storage/v1/object/${BUCKET}/${cami}`, {
     method: 'POST', headers: { ...capSB, 'Content-Type': tipus, 'x-upsert': 'true' }, body: readFileSync(fitxer),
   });
