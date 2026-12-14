@@ -40,3 +40,16 @@ ALTER TABLE client_recurring_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE client_recurring_runs  ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON client_recurring_plans FROM anon, authenticated;
 REVOKE ALL ON client_recurring_runs  FROM anon, authenticated;
+
+-- Per recuperar una execució interrompuda: posició afectada i quantitat abans de la compra.
+ALTER TABLE client_recurring_runs ADD COLUMN IF NOT EXISTS holding_id TEXT;
+ALTER TABLE client_recurring_runs ADD COLUMN IF NOT EXISTS qty_before NUMERIC;
+
+-- Bloqueig senzill entre processos (cron i botó de l'admin no fan compres alhora).
+CREATE TABLE IF NOT EXISTS app_locks (
+  name        TEXT        PRIMARY KEY,
+  token       TEXT        NOT NULL,
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+ALTER TABLE app_locks ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON app_locks FROM anon, authenticated;

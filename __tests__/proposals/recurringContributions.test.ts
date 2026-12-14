@@ -4,10 +4,10 @@ vi.mock('@/lib/supabase', () => ({ getDb: () => null }));
 
 import {
   scheduledDates, navForOrder, createPlan, runRecurringContributions, listRuns, updatePlan,
-  _resetRecurringMemory, RECURRING_TAG,
+  _resetRecurringMemory, _reserveRunForTest, RECURRING_TAG,
 } from '@/lib/recurringContributions';
 import { upsertNavs } from '@/lib/fundNavs';
-import { createClientPortfolio, addHolding, getPortfolioById } from '@/lib/clientPortfolios';
+import { createClientPortfolio, addHolding, addTransaction, getPortfolioById } from '@/lib/clientPortfolios';
 
 const base = { months: [] as number[], endDate: undefined, active: true, broker: 'CaixaBank', assetName: 'Fons', notes: undefined };
 
@@ -111,5 +111,65 @@ describe('runRecurringContributions', () => {
     const r = await runRecurringContributions('2027-05-02');
     expect(r.created).toHaveLength(0);
     expect(r.pending).toHaveLength(1);
+  });
+
+  it('dos plans del mateix fons amb inicis diferents: cadascú compra amb el VL del seu mes', async () => {
+    const isin = 'LU1694789709';
+    const p1 = await createClientPortfolio({ clientId: 'rc-4', clientName: 'Rc4', name: 'C', description: '', recommendations: '' });
+    const p2 = await createClientPortfolio({ clientId: 'rc-5', clientName: 'Rc5', name: 'C', description: '', recommendations: '' });
+    await upsertNavs([
+      { isin, date: '2027-01-04', nav: 100, currency: 'EUR' },
+      { isin, date: '2027-02-01', nav: 200, currency: 'EUR' },
+      { isin, date: '2027-03-01', nav: 400, currency: 'EUR' },
+    ]);
+    await createPlan(p1.id, { ...base, isin, amount: 400, frequency: 'monthly', day: 1, startDate: '2027-03-01' });   // es processa primer
+    const late = await createPlan(p2.id, { ...base, isin, amount: 400, frequency: 'monthly', day: 1, startDate: '2027-01-01' });
+    const r = await runRecurringContributions('2027-03-02');
+    expect(r.created.filter(c => c.planId === late.id).map(c => [c.navDate, c.units])).toEqual([['2027-01-04', 4], ['2027-02-01', 2], ['2027-03-01', 1]]);
+  });
+
+  it('execució tallada abans de la compra: allibera el període i el torna a fer una sola vegada', async () => {
+    const isin = 'ES0113693032';
+    const p = await createClientPortfolio({ clientId: 'rc-6', clientName: 'Rc6', name: 'C', description: '', recommendations: '' });
+    const h = await addHolding(p.id, { assetIsin: isin, assetName: 'Com', assetCategory: 'RV', broker: 'CaixaBank', quantity: 10, avgEntryPrice: 50, currentPrice: 50, priceLastUpdated: '2027-01-01', priceSource: 'manual', currency: 'EUR' });
+    await upsertNavs([{ isin, date: '2027-02-01', nav: 40, currency: 'EUR' }]);
+    const plan = await createPlan(p.id, { ...base, isin, amount: 400, frequency: 'monthly', day: 1, startDate: '2027-02-01' });
+    _reserveRunForTest({ planId: plan.id, period: '2027-02', navDate: '2027-02-01', nav: 40, units: 10, amount: 400, holdingId: h.id, qtyBefore: 10, createdAt: '2027-02-02T12:00:00Z' });
+
+    const r = await runRecurringContributions('2027-02-03');
+    expect(r.created.map(c => c.period)).toEqual(['2027-02']);
+    const after = (await getPortfolioById(p.id))!;
+    expect(after.holdings.find(x => x.id === h.id)!.quantity).toBe(20);
+    expect(after.transactions.filter(t => t.notes?.startsWith(RECURRING_TAG))).toHaveLength(1);
+    expect((await listRuns([plan.id]))[0].txId).toBeTruthy();
+  });
+
+  it('execució tallada després de la compra: completa la posició sense duplicar la compra', async () => {
+    const isin = 'LU1775950980';
+    const p = await createClientPortfolio({ clientId: 'rc-7', clientName: 'Rc7', name: 'C', description: '', recommendations: '' });
+    const h = await addHolding(p.id, { assetIsin: isin, assetName: 'Inv', assetCategory: 'RV', broker: 'CaixaBank', quantity: 10, avgEntryPrice: 40, currentPrice: 40, priceLastUpdated: '2027-01-01', priceSource: 'manual', currency: 'EUR' });
+    await upsertNavs([{ isin, date: '2027-02-01', nav: 40, currency: 'EUR' }]);
+    const plan = await createPlan(p.id, { ...base, isin, amount: 200, frequency: 'monthly', day: 1, startDate: '2027-02-01' });
+    _reserveRunForTest({ planId: plan.id, period: '2027-02', navDate: '2027-02-01', nav: 40, units: 5, amount: 200, holdingId: h.id, qtyBefore: 10, createdAt: '2027-02-02T12:00:00Z' });
+    await addTransaction(p.id, { holdingId: h.id, operationType: 'buy', ticker: isin, assetName: 'Inv', date: '2027-02-01', quantity: 5, priceEur: 40, totalEur: 200, commission: 0, broker: 'CaixaBank', notes: `${RECURRING_TAG} mensual, ordre del 01/02/2027, VL del 01/02/2027` });
+
+    const r = await runRecurringContributions('2027-02-03');
+    expect(r.created).toHaveLength(0);
+    expect(r.recovered).toBe(1);
+    const after = (await getPortfolioById(p.id))!;
+    expect(after.holdings.find(x => x.id === h.id)!.quantity).toBe(15);
+    expect(after.transactions.filter(t => t.notes?.startsWith(RECURRING_TAG))).toHaveLength(1);
+  });
+
+  it('dues execucions alhora (cron i botó): només una treballa i la posició queda bé', async () => {
+    const isin = 'ES0164853006';
+    const p = await createClientPortfolio({ clientId: 'rc-8', clientName: 'Rc8', name: 'C', description: '', recommendations: '' });
+    const h = await addHolding(p.id, { assetIsin: isin, assetName: 'T', assetCategory: 'Mixt', broker: 'CaixaBank', quantity: 0, avgEntryPrice: 20, currentPrice: 20, priceLastUpdated: '2027-01-01', priceSource: 'manual', currency: 'EUR' });
+    await upsertNavs([{ isin, date: '2027-06-01', nav: 20, currency: 'EUR' }, { isin, date: '2027-07-01', nav: 20, currency: 'EUR' }]);
+    await createPlan(p.id, { ...base, isin, amount: 600, frequency: 'monthly', day: 1, startDate: '2027-06-01' });
+    const [a, b] = await Promise.all([runRecurringContributions('2027-07-02'), runRecurringContributions('2027-07-02')]);
+    expect([a.busy, b.busy].filter(Boolean)).toHaveLength(1);
+    expect(a.created.length + b.created.length).toBe(2);
+    expect((await getPortfolioById(p.id))!.holdings.find(x => x.id === h.id)!.quantity).toBe(60);
   });
 });

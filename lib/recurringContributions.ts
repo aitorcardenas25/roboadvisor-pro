@@ -54,6 +54,9 @@ export interface RecurringRun {
   nav:      number;
   units:    number;
   amount:   number;
+  /** Posició que la compra actualitza i quantitat que tenia abans (per recuperar una execució interrompuda). */
+  holdingId?: string;
+  qtyBefore?: number;
   createdAt: string;
 }
 
@@ -98,9 +101,13 @@ export function navForOrder(navs: NavPoint[], date: string): NavPoint | null {
 
 const _plans: RecurringPlan[] = [];
 const _runs: RecurringRun[] = [];
+let _lock: { token: string; expires: number } | null = null;
+
+/** Només per als tests: deixa un període reservat com si l'execució s'hagués tallat. */
+export function _reserveRunForTest(run: RecurringRun) { _runs.push({ ...run }); }
 
 /** Només per als tests (mode sense BD). */
-export function _resetRecurringMemory() { _plans.length = 0; _runs.length = 0; }
+export function _resetRecurringMemory() { _plans.length = 0; _runs.length = 0; _lock = null; }
 
 function rowToPlan(r: Record<string, unknown>): RecurringPlan {
   return {
@@ -117,6 +124,7 @@ function rowToRun(r: Record<string, unknown>): RecurringRun {
   return {
     planId: String(r.plan_id), period: String(r.period), txId: (r.tx_id as string) ?? undefined,
     navDate: String(r.nav_date).slice(0, 10), nav: Number(r.nav), units: Number(r.units), amount: Number(r.amount),
+    holdingId: (r.holding_id as string) ?? undefined, qtyBefore: r.qty_before == null ? undefined : Number(r.qty_before),
     createdAt: String(r.created_at),
   };
 }
@@ -191,7 +199,8 @@ async function claimRun(run: RecurringRun): Promise<boolean> {
     return true;
   }
   const { error } = await db.from('client_recurring_runs').insert({
-    plan_id: run.planId, period: run.period, nav_date: run.navDate, nav: run.nav, units: run.units, amount: run.amount, created_at: run.createdAt,
+    plan_id: run.planId, period: run.period, nav_date: run.navDate, nav: run.nav, units: run.units, amount: run.amount,
+    holding_id: run.holdingId ?? null, qty_before: run.qtyBefore ?? null, created_at: run.createdAt,
   });
   if (!error) return true;
   if ((error as { code?: string }).code === '23505') return false;   // clau duplicada: ja fet
@@ -201,7 +210,8 @@ async function claimRun(run: RecurringRun): Promise<boolean> {
 async function finishRun(planId: string, period: string, txId: string): Promise<void> {
   const db = getDb();
   if (!db) { const r = _runs.find(x => x.planId === planId && x.period === period); if (r) r.txId = txId; return; }
-  await db.from('client_recurring_runs').update({ tx_id: txId }).eq('plan_id', planId).eq('period', period);
+  const { error } = await db.from('client_recurring_runs').update({ tx_id: txId }).eq('plan_id', planId).eq('period', period);
+  if (error) throw new Error(error.message);
 }
 
 async function releaseRun(planId: string, period: string): Promise<void> {
@@ -210,23 +220,114 @@ async function releaseRun(planId: string, period: string): Promise<void> {
   await db.from('client_recurring_runs').delete().eq('plan_id', planId).eq('period', period);
 }
 
+// ─── Bloqueig ─────────────────────────────────────────────────────────────────
+//
+// El cron i el botó de l'admin poden coincidir. Només una execució alhora: així
+// dues compres no llegeixen la mateixa quantitat d'una posició i es trepitgen.
+
+const LOCK_NAME = 'recurring-contributions';
+const LOCK_MS = 10 * 60 * 1000;
+
+async function acquireLock(): Promise<string | null> {
+  const token = rid() + rid();
+  const now = Date.now();
+  const db = getDb();
+  if (!db) {
+    if (_lock && _lock.expires > now) return null;
+    _lock = { token, expires: now + LOCK_MS };
+    return token;
+  }
+  // Un bloqueig caducat (procés mort) s'allibera abans d'intentar-ho.
+  await db.from('app_locks').delete().eq('name', LOCK_NAME).lt('expires_at', new Date(now).toISOString());
+  const { error } = await db.from('app_locks').insert({ name: LOCK_NAME, token, expires_at: new Date(now + LOCK_MS).toISOString() });
+  if (!error) return token;
+  if ((error as { code?: string }).code === '23505') return null;
+  throw new Error(error.message);
+}
+
+async function releaseLock(token: string): Promise<void> {
+  const db = getDb();
+  if (!db) { if (_lock?.token === token) _lock = null; return; }
+  await db.from('app_locks').delete().eq('name', LOCK_NAME).eq('token', token);
+}
+
 // ─── Execució ─────────────────────────────────────────────────────────────────
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const orderNote = (plan: RecurringPlan, orderDate: string, navDate: string) =>
+  `${RECURRING_TAG} ${plan.frequency === 'monthly' ? 'mensual' : 'trimestral'}, ordre del ${orderDate.split('-').reverse().join('/')}, VL del ${navDate.split('-').reverse().join('/')}`;
+
+/**
+ * Una execució anterior es va aturar a mig fer (p. ex. el servidor la va tallar):
+ * el període està reservat però sense compra completada. Com que tenim el
+ * bloqueig, ningú més hi treballa. Si la compra no es va arribar a escriure,
+ * s'allibera el període (es tornarà a fer); si es va escriure, es completa.
+ */
+async function recoverRun(run: RecurringRun, plan: RecurringPlan | undefined): Promise<'released' | 'completed'> {
+  if (!plan) { await releaseRun(run.planId, run.period); return 'released'; }
+  const portfolio = await getPortfolioById(plan.portfolioId);
+  const tx = portfolio?.transactions.find(t =>
+    t.operationType === 'buy' && t.ticker === plan.isin && t.date === run.navDate && near(t.quantity, run.units)
+    && (t.notes ?? '').startsWith(RECURRING_TAG) && (!run.holdingId || t.holdingId === run.holdingId));
+  if (!portfolio || !tx) { await releaseRun(run.planId, run.period); return 'released'; }
+  const h = portfolio.holdings.find(x => x.id === (run.holdingId ?? tx.holdingId));
+  // La compra hi és però la posició no es va arribar a actualitzar.
+  if (h && run.qtyBefore != null && near(h.quantity, run.qtyBefore)) {
+    const qty = r6(h.quantity + run.units);
+    await updateHolding(h.id, plan.portfolioId, { quantity: qty, avgEntryPrice: r6((h.quantity * h.avgEntryPrice + run.amount) / qty) });
+  }
+  await finishRun(run.planId, run.period, tx.id);
+  return 'completed';
+}
 
 /**
  * Crea les compres de tots els períodes vençuts fins a `today` (aaaa-mm-dd) que
  * encara no s'han fet. Es pot cridar tantes vegades com calgui: no duplica.
+ * Si ja n'hi ha una altra en marxa, no fa res i retorna `busy`.
  */
-export async function runRecurringContributions(today = new Date().toISOString().slice(0, 10), opts: { portfolioId?: string } = {}): Promise<RunSummary> {
-  const summary: RunSummary = { created: [], pending: [], failed: [] };
-  const plans = (await listPlans(opts.portfolioId)).filter(p => p.active);
-  if (!plans.length) return summary;
-  const done = new Set((await listRuns(plans.map(p => p.id))).map(r => `${r.planId}|${r.period}`));
+export async function runRecurringContributions(today = new Date().toISOString().slice(0, 10), opts: { portfolioId?: string } = {}): Promise<RunSummary & { busy?: boolean; recovered?: number }> {
+  const summary: RunSummary & { busy?: boolean; recovered?: number } = { created: [], pending: [], failed: [] };
+  const lock = await acquireLock();
+  if (!lock) return { ...summary, busy: true };
+  try {
+    await runLocked(today, opts, summary);
+  } finally {
+    await releaseLock(lock).catch(() => {});
+  }
+  return summary;
+}
+
+async function runLocked(today: string, opts: { portfolioId?: string }, summary: RunSummary & { recovered?: number }): Promise<void> {
+  const all = await listPlans(opts.portfolioId);
+  const plans = all.filter(p => p.active);
+  if (!plans.length) return;
+  const runs = await listRuns(all.map(p => p.id));
+
+  // Períodes reservats sense compra completada: execució anterior interrompuda.
+  let recovered = 0;
+  for (const run of runs.filter(r => !r.txId)) {
+    try {
+      if (await recoverRun(run, all.find(p => p.id === run.planId)) === 'completed') { run.txId = 'recovered'; recovered++; }
+    } catch (err) {
+      summary.failed.push({ planId: run.planId, period: run.period, error: `Recuperació: ${err instanceof Error ? err.message : String(err)}` });
+      run.txId = 'blocked';   // no es torna a comprar fins que es resolgui
+    }
+  }
+  if (recovered) summary.recovered = recovered;
+  const done = new Set(runs.filter(r => r.txId).map(r => `${r.planId}|${r.period}`));
+
+  // Històric de VL des de la data d'inici més antiga de cada ISIN (diversos plans poden compartir fons).
+  const fromByIsin = new Map<string, string>();
+  for (const p of plans) {
+    const prev = fromByIsin.get(p.isin);
+    if (!prev || p.startDate < prev) fromByIsin.set(p.isin, p.startDate);
+  }
   const navCache = new Map<string, NavPoint[]>();
 
   for (const plan of plans) {
     const due = scheduledDates(plan, today).filter(d => !done.has(`${plan.id}|${d.period}`));
     if (!due.length) continue;
-    if (!navCache.has(plan.isin)) navCache.set(plan.isin, await getNavs(plan.isin, plan.startDate));
+    if (!navCache.has(plan.isin)) navCache.set(plan.isin, await getNavs(plan.isin, fromByIsin.get(plan.isin)!));
     const navs = navCache.get(plan.isin)!;
 
     for (const d of due) {
@@ -236,52 +337,56 @@ export async function runRecurringContributions(today = new Date().toISOString()
         continue;
       }
       const units = r6(plan.amount / nav.nav);
-      const createdAt = new Date().toISOString();
-      try {
-        if (!await claimRun({ planId: plan.id, period: d.period, navDate: nav.date, nav: nav.nav, units, amount: plan.amount, createdAt })) continue;
-      } catch (err) {
-        summary.failed.push({ planId: plan.id, period: d.period, error: err instanceof Error ? err.message : String(err) });
-        continue;
-      }
+      let claimed = false;
       let txId: string | undefined;
       let newHoldingId: string | undefined;
+      let before: { id: string; quantity: number; avgEntryPrice: number } | undefined;
+      let holdingUpdated = false;
       try {
         const portfolio = await getPortfolioById(plan.portfolioId);
         if (!portfolio) throw new Error('La cartera no existeix');
-        const h = portfolio.holdings.find(x => x.assetIsin === plan.isin && (!plan.broker || x.broker.toLowerCase() === plan.broker.toLowerCase()))
+        let h = portfolio.holdings.find(x => x.assetIsin === plan.isin && (!plan.broker || x.broker.toLowerCase() === plan.broker.toLowerCase()))
           ?? portfolio.holdings.find(x => x.assetIsin === plan.isin);
         if (!h) {
-          const nh = await addHolding(plan.portfolioId, {
+          // Posició nova amb quantitat 0: la quantitat només canvia en un sol punt (més avall).
+          h = await addHolding(plan.portfolioId, {
             assetIsin: plan.isin, assetName: plan.assetName || plan.isin, assetCategory: 'Sense categoria', broker: plan.broker,
-            quantity: units, avgEntryPrice: nav.nav, currentPrice: nav.nav, priceLastUpdated: nav.date, priceSource: 'manual',
+            quantity: 0, avgEntryPrice: nav.nav, currentPrice: nav.nav, priceLastUpdated: nav.date, priceSource: 'manual',
             currency: nav.currency || 'EUR', notes: `${RECURRING_TAG} creada per la primera compra periòdica`,
           });
-          newHoldingId = nh.id;
+          newHoldingId = h.id;
+        }
+        before = { id: h.id, quantity: h.quantity, avgEntryPrice: h.avgEntryPrice };
+        claimed = await claimRun({ planId: plan.id, period: d.period, navDate: nav.date, nav: nav.nav, units, amount: plan.amount, holdingId: h.id, qtyBefore: h.quantity, createdAt: new Date().toISOString() });
+        if (!claimed) {
+          if (newHoldingId) await removeHolding(newHoldingId, plan.portfolioId).catch(() => {});
+          continue;
         }
         const tx = await addTransaction(plan.portfolioId, {
-          holdingId: h?.id ?? newHoldingId, operationType: 'buy', ticker: plan.isin, assetName: plan.assetName || h?.assetName, date: nav.date,
-          quantity: units, priceEur: nav.nav, totalEur: plan.amount, commission: 0, broker: plan.broker || h?.broker || '',
-          notes: `${RECURRING_TAG} ${plan.frequency === 'monthly' ? 'mensual' : 'trimestral'}, ordre del ${d.date.split('-').reverse().join('/')}, VL del ${nav.date.split('-').reverse().join('/')}`,
+          holdingId: h.id, operationType: 'buy', ticker: plan.isin, assetName: plan.assetName || h.assetName, date: nav.date,
+          quantity: units, priceEur: nav.nav, totalEur: plan.amount, commission: 0, broker: plan.broker || h.broker || '',
+          notes: orderNote(plan, d.date, nav.date),
         });
         txId = tx.id;
-        if (h) {
-          const qty = r6(h.quantity + units);
-          const newer = !h.priceLastUpdated || nav.date >= h.priceLastUpdated.slice(0, 10);
-          await updateHolding(h.id, plan.portfolioId, {
-            quantity: qty, avgEntryPrice: r6((h.quantity * h.avgEntryPrice + plan.amount) / qty),
-            ...(newer ? { currentPrice: nav.nav, priceLastUpdated: nav.date } : {}),
-          });
-        }
-        await finishRun(plan.id, d.period, txId!);
+        const qty = r6(h.quantity + units);
+        const newer = !h.priceLastUpdated || nav.date >= h.priceLastUpdated.slice(0, 10);
+        await updateHolding(h.id, plan.portfolioId, {
+          quantity: qty, avgEntryPrice: r6((h.quantity * h.avgEntryPrice + plan.amount) / qty),
+          ...(newer ? { currentPrice: nav.nav, priceLastUpdated: nav.date } : {}),
+        });
+        holdingUpdated = true;
+        await finishRun(plan.id, d.period, txId);
         summary.created.push({ planId: plan.id, portfolioId: plan.portfolioId, isin: plan.isin, period: d.period, navDate: nav.date, units, amount: plan.amount });
       } catch (err) {
-        // Es desfà la compra i s'allibera el període perquè es torni a provar l'endemà
+        // Es desfà tot i s'allibera el període perquè es torni a provar l'endemà
+        if (holdingUpdated && before && !newHoldingId) {
+          await updateHolding(before.id, plan.portfolioId, { quantity: before.quantity, avgEntryPrice: before.avgEntryPrice }).catch(() => {});
+        }
         if (txId) await removeTransaction(txId, plan.portfolioId).catch(() => {});
         if (newHoldingId) await removeHolding(newHoldingId, plan.portfolioId).catch(() => {});
-        await releaseRun(plan.id, d.period).catch(() => {});
+        if (claimed) await releaseRun(plan.id, d.period).catch(() => {});
         summary.failed.push({ planId: plan.id, period: d.period, error: err instanceof Error ? err.message : String(err) });
       }
     }
   }
-  return summary;
 }

@@ -65,8 +65,10 @@ export default function RecurringPlans({ clientId, funds, onChange }: { clientId
   const runNow = async () => {
     const d = await post({ action: 'run' });
     if (d) {
-      const s = d.summary as { created: unknown[]; pending: unknown[]; failed: unknown[] };
-      setMsg(s.created.length ? `Fetes ${s.created.length} compres.` : s.pending.length ? 'No hi ha cap compra nova: les vençudes esperen el preu del fons.' : 'No hi ha cap compra pendent.');
+      const s = d.summary as { created: unknown[]; pending: unknown[]; failed: unknown[]; busy?: boolean };
+      setMsg(s.busy ? 'Ara mateix ja s\'estan fent les compres (procés diari). Torna-ho a provar d\'aquí a uns minuts.'
+        : s.failed.length ? `Fetes ${s.created.length} compres; ${s.failed.length} no s'han pogut fer (es tornarà a provar demà).`
+        : s.created.length ? `Fetes ${s.created.length} compres.` : s.pending.length ? 'No hi ha cap compra nova: les vençudes esperen el preu del fons.' : 'No hi ha cap compra pendent.');
       load(); if (s.created.length) onChange();
     }
   };

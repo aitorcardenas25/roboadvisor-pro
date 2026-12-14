@@ -33,10 +33,10 @@ export async function GET(req: NextRequest) {
     if (alert) logAuditEvent('system.nav_alert_sent', { resource: 'fund_navs', metadata: { success: alert.success, error: alert.error } });
     // Aportacions periòdiques dels clients: amb els preus nous ja es poden fer
     // les compres que esperaven el VL. Un error aquí no fa fallar els preus.
-    let recurring: { created: number; pending: number; failed: number } | null = null;
+    let recurring: { created: number; pending: number; failed: number; busy?: boolean } | null = null;
     try {
       const r = await runRecurringContributions();
-      recurring = { created: r.created.length, pending: r.pending.length, failed: r.failed.length };
+      recurring = { created: r.created.length, pending: r.pending.length, failed: r.failed.length, ...(r.busy ? { busy: true } : {}) };
       if (r.created.length || r.failed.length) {
         logAuditEvent('portfolio.recurring_run', { resource: 'client_recurring_plans', metadata: { ...recurring, by: 'cron', failures: r.failed.slice(0, 10) } });
       }

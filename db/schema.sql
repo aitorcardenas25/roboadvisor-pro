@@ -393,8 +393,17 @@ CREATE TABLE IF NOT EXISTS client_recurring_runs (
   nav         NUMERIC     NOT NULL,
   units       NUMERIC     NOT NULL,
   amount      NUMERIC     NOT NULL,
+  holding_id  TEXT,
+  qty_before  NUMERIC,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (plan_id, period)
+);
+
+-- Bloqueig senzill entre processos (cron i botó de l'admin no fan compres alhora).
+CREATE TABLE IF NOT EXISTS app_locks (
+  name        TEXT        PRIMARY KEY,
+  token       TEXT        NOT NULL,
+  expires_at  TIMESTAMPTZ NOT NULL
 );
 
 
@@ -437,7 +446,7 @@ BEGIN
     'notifications','client_portfolios','client_holdings','client_transactions',
     'portfolio_snapshots','advisor_notes','leads','monthly_reports','stock_reports',
     'client_proposals','client_consents','client_activity','client_feedback','fund_navs','crypto_prices',
-    'client_recurring_plans','client_recurring_runs'
+    'client_recurring_plans','client_recurring_runs','app_locks'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
   END LOOP;
