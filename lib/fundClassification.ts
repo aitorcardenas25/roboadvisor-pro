@@ -67,6 +67,8 @@ export const ADVISOR_CLASSIFICATION: Record<string, Entry> = {
   // Selección Tendencias és un fons de fons flexible sense índex: ≈50 % accions (aproximat).
   ES0113693032: RV(A), LU1775950980: RV(A), ES0138615036: RV(P), LU1694789709: RF(A),
   ES0164853006: [A, 'mixt', 50, true],
+  // 2026-12-14: el fons dels EUA del client és l'Amundi Index S&P 500 RE (indexat).
+  LU0996179346: RV(P),
   // Altres classes del mateix fons
   IE00B03HCZ61: RV(P), IE00B42W3S00: RV(P), LU0714179727: RV(A), DE0009848119: RV(A),
   IE00B4468526: RV(A), IE00BF0GL329: RV(A), LU0326422176: RV(A), LU0408222247: RV(A),
