@@ -1,0 +1,14 @@
+name: NAV feeds probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-xbm8u6]
+    paths: ['scripts/diag/**', '.github/workflows/nav-diag.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npx -y tsx@4 scripts/diag/navFeedsProbe.ts
