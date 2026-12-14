@@ -1,6 +1,9 @@
 // Diagnòstic temporal: llegeix totes les fonts amb el codi nou (no desa res).
 import { NAV_SOURCES, fetchFeed, type FeedContext } from '../../lib/navFeeds';
-import { interleaveByProvider } from '../../lib/navAutoUpdate';
+function interleaveByProvider<T extends { provider: string }>(xs: T[]): T[] {
+  const g = new Map<string, T[]>(); for (const x of xs) g.set(x.provider, [...(g.get(x.provider) ?? []), x]);
+  const l = [...g.values()]; const out: T[] = []; for (let i = 0; out.length < xs.length; i++) for (const a of l) if (a[i]) out.push(a[i]); return out;
+}
 const today = new Date().toISOString().slice(0, 10);
 const since = new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10);
 async function main() {
