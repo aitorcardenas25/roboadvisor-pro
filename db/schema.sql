@@ -363,6 +363,41 @@ CREATE TABLE IF NOT EXISTS client_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_client_feedback_at ON client_feedback (created_at DESC);
 
+-- Aportacions periòdiques (migració 2026-12-14)
+-- Pla: el client compra cada mes (o cada trimestre) un import fix d'un fons.
+CREATE TABLE IF NOT EXISTS client_recurring_plans (
+  id            TEXT        PRIMARY KEY,
+  portfolio_id  TEXT        NOT NULL REFERENCES client_portfolios(id) ON DELETE CASCADE,
+  isin          TEXT        NOT NULL,
+  asset_name    TEXT,
+  amount        NUMERIC     NOT NULL CHECK (amount > 0),
+  frequency     TEXT        NOT NULL CHECK (frequency IN ('monthly','quarterly')),
+  day           SMALLINT    NOT NULL CHECK (day BETWEEN 1 AND 28),
+  months        SMALLINT[]  NOT NULL DEFAULT '{}',
+  start_date    DATE        NOT NULL,
+  end_date      DATE,
+  active        BOOLEAN     NOT NULL DEFAULT TRUE,
+  broker        TEXT        NOT NULL DEFAULT '',
+  notes         TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_recurring_plans_portfolio ON client_recurring_plans (portfolio_id);
+
+-- Compres ja fetes: una per pla i període (aaaa-mm). La clau evita duplicats.
+CREATE TABLE IF NOT EXISTS client_recurring_runs (
+  plan_id     TEXT        NOT NULL REFERENCES client_recurring_plans(id) ON DELETE CASCADE,
+  period      TEXT        NOT NULL CHECK (period ~ '^[0-9]{4}-[0-9]{2}$'),
+  tx_id       TEXT,
+  nav_date    DATE        NOT NULL,
+  nav         NUMERIC     NOT NULL,
+  units       NUMERIC     NOT NULL,
+  amount      NUMERIC     NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (plan_id, period)
+);
+
+
 -- ── Preus dels fons entrats a mà (beta, sense API de dades) ───────────────
 -- L'admin hi entra el valor liquidatiu (VL / NAV) de cada fons un cop al mes.
 -- D'aquí surten rendibilitat, volatilitat i caiguda màxima (lib/navMath.ts).
@@ -401,7 +436,8 @@ BEGIN
     'portfolios','reports','newsletter_subscribers','newsletters','users','audit_log',
     'notifications','client_portfolios','client_holdings','client_transactions',
     'portfolio_snapshots','advisor_notes','leads','monthly_reports','stock_reports',
-    'client_proposals','client_consents','client_activity','client_feedback','fund_navs','crypto_prices'
+    'client_proposals','client_consents','client_activity','client_feedback','fund_navs','crypto_prices',
+    'client_recurring_plans','client_recurring_runs'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
   END LOOP;

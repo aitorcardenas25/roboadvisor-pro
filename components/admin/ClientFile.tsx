@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import PortfolioExcelButton from '@/components/PortfolioExcelButton';
 import PortfolioDrift from './PortfolioDrift';
+import RecurringPlans from './RecurringPlans';
 import TaxReportView from '@/components/TaxReportView';
 import { computeMetrics, type ClientPortfolio } from '@/lib/clientPortfolios';
 import type { Lead } from '@/lib/leads';
@@ -280,6 +281,11 @@ export default function ClientFile({
               <PortfolioExcelButton baseUrl={`/api/admin/clients/${clientId}/portfolio-excel`} className="justify-end" />
               <PortfolioDrift clientId={clientId} />
               <PortfolioEditor key={portfolio.id} portfolio={portfolio} onChange={() => load(true)} />
+              <RecurringPlans
+                clientId={clientId}
+                funds={[...new Map(portfolio.holdings.filter(h => h.assetIsin).map(h => [h.assetIsin, { isin: h.assetIsin, name: h.assetName, broker: h.broker }])).values()]}
+                onChange={() => load(true)}
+              />
             </div>
           ) : (
             <Empty>
