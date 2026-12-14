@@ -27,6 +27,6 @@ describe('còpia de seguretat', () => {
     expect(rows).toEqual([{ id: 'u1', email: 'a@b.c' }]);
   });
   it('inclou les taules dels clients', () => {
-    expect(BACKUP_TABLES).toEqual(expect.arrayContaining(['users', 'leads', 'client_holdings', 'client_transactions', 'client_proposals', 'client_consents']));
+    expect(BACKUP_TABLES).toEqual(expect.arrayContaining(['users', 'leads', 'client_holdings', 'client_transactions', 'client_proposals', 'client_consents', 'client_feedback']));
   });
 });

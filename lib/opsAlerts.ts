@@ -38,7 +38,7 @@ export async function alertNavFailure(error: string, today = new Date().toISOStr
 
 /** Taules amb dades dels clients. fund_navs només per als fons entrats a mà (la resta es tornen a descarregar). */
 export const BACKUP_TABLES = [
-  'users', 'leads', 'client_consents', 'client_activity', 'client_portfolios', 'client_holdings',
+  'users', 'leads', 'client_consents', 'client_activity', 'client_feedback', 'client_portfolios', 'client_holdings',
   'client_transactions', 'client_proposals', 'portfolio_snapshots', 'monthly_reports', 'reports',
   'advisor_notes', 'notifications', 'portfolios', 'audit_log',
 ] as const;

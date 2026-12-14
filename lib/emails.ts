@@ -280,3 +280,23 @@ export async function sendBackupToAdmin(b: { date: string; filename: string; con
     ${small('Per restaurar-la: <code>node scripts/restore-backup.mjs fitxer.json.gz</code> (ho explica el mateix script). Els preus dels fons no hi són: es tornen a descarregar de les gestores.')}`;
   return deliver(ADMIN_EMAIL, subject, base(subject, body), [{ filename: b.filename, content: b.content, contentType: 'application/gzip' }]);
 }
+
+/** Nova opinió d'un client de la beta (botó "Dóna'ns la teva opinió"). */
+export async function sendFeedbackToAdmin(f: {
+  name: string; email: string | null; rating: number;
+  useful: string | null; confusing: string | null; willingToPay: string | null; page: string | null;
+}): Promise<EmailResult> {
+  const subject = `Opinió de la beta: ${f.name} (${f.rating}/5)`;
+  const para = (label: string, v: string | null) => v
+    ? `<p style="margin:14px 0 4px;color:#7a8681;font-size:13px;">${label}</p><p style="margin:0;color:#33403b;white-space:pre-wrap;">${esc(v)}</p>` : '';
+  const body = `
+    <h2 style="color:#1e4d3f;margin:0 0 16px;">Nova opinió de la beta</h2>
+    <p style="color:#33403b;margin:0;"><strong>${esc(f.name)}</strong>${f.email ? ` (${esc(f.email)})` : ''}</p>
+    <p style="color:#33403b;margin:8px 0 0;">Com d'útil li és: <strong>${f.rating} de 5</strong></p>
+    ${f.willingToPay ? `<p style="color:#33403b;margin:4px 0 0;">Pagaria: <strong>${esc(f.willingToPay)}</strong></p>` : ''}
+    ${para('El que li és més útil', f.useful)}
+    ${para('El que no entén o milloraria', f.confusing)}
+    ${f.page ? `<p style="margin:16px 0 0;color:#7a8681;font-size:12px;">Ho ha enviat des de ${esc(f.page)}</p>` : ''}
+    <a href="${appUrl()}/admin" style="display:inline-block;margin:24px 0 0;padding:10px 24px;background:#1e4d3f;border:1px solid #1e4d3f;color:#ffffff;font-weight:600;border-radius:10px;text-decoration:none;">Veure totes les opinions</a>`;
+  return deliver(ADMIN_EMAIL, subject, base(subject, body));
+}
