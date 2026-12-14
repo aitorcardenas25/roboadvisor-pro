@@ -133,8 +133,8 @@ export const ALTERNATE_CLASSES: UniverseFund[] = [
 // la importació els reconeix i la cartera es valora amb els seus preus, però no
 // surten per triar a les propostes. Afegits 2026-12-01 (fons de CaixaBank d'un
 // client de la beta, fitxa presencial de març 2026). Històric de valors
-// liquidatius des del 02/01/2023 (FT.com); sense font automàtica, el preu diari
-// s'entra a mà (lib/navFeeds.ts, MANUAL_ONLY). 2026-12-14: l'extracte de
+// liquidatius des del 02/01/2023 (FT.com); des del 14/12/2026 el preu diari ve
+// de Yahoo Finance (lib/navFeeds.ts, NAV_SOURCES). 2026-12-14: l'extracte de
 // CaixaBank mostra que el fons dels EUA és l'Amundi Index S&P 500 RE
 // (LU0996179346), no CaixaBank Bolsa USA.
 export const CLIENT_HELD_FUNDS: UniverseFund[] = [

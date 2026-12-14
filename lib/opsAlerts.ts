@@ -74,8 +74,9 @@ export async function buildBackup(now = new Date()): Promise<{ filename: string;
   }
   // Preus entrats a mà: no hi ha cap font automàtica per recuperar-los
   const manual: Record<string, unknown>[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('fund_navs').select('*').in('isin', Object.keys(MANUAL_ONLY)).order('isin').order('nav_date').range(from, from + 999);
+  const manualIsins = Object.keys(MANUAL_ONLY);
+  for (let from = 0; manualIsins.length; from += 1000) {
+    const { data, error } = await db.from('fund_navs').select('*').in('isin', manualIsins).order('isin').order('nav_date').range(from, from + 999);
     if (error) throw new Error(`fund_navs: ${error.message}`);
     manual.push(...(data ?? []));
     if (!data || data.length < 1000) break;
