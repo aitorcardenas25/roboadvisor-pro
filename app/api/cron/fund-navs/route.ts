@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ranRecently, runNavAutoUpdate } from '@/lib/navAutoUpdate';
 import { alertNavFailure, alertNavProblems } from '@/lib/opsAlerts';
 import { logAuditEvent } from '@/lib/auditLog';
+import { runRecurringContributions } from '@/lib/recurringContributions';
 
 export const maxDuration = 300;
 
@@ -30,7 +31,19 @@ export async function GET(req: NextRequest) {
     // Avís per correu a l'admin si algun fons ha fallat o porta dies sense preu
     const alert = await alertNavProblems(summary);
     if (alert) logAuditEvent('system.nav_alert_sent', { resource: 'fund_navs', metadata: { success: alert.success, error: alert.error } });
-    return NextResponse.json({ ok: true, counts: summary.counts, holdingsUpdated: summary.holdingsUpdated });
+    // Aportacions periòdiques dels clients: amb els preus nous ja es poden fer
+    // les compres que esperaven el VL. Un error aquí no fa fallar els preus.
+    let recurring: { created: number; pending: number; failed: number; busy?: boolean } | null = null;
+    try {
+      const r = await runRecurringContributions();
+      recurring = { created: r.created.length, pending: r.pending.length, failed: r.failed.length, ...(r.busy ? { busy: true } : {}) };
+      if (r.created.length || r.failed.length) {
+        logAuditEvent('portfolio.recurring_run', { resource: 'client_recurring_plans', metadata: { ...recurring, by: 'cron', failures: r.failed.slice(0, 10) } });
+      }
+    } catch (err) {
+      console.error('[cron/fund-navs] aportacions periòdiques:', err instanceof Error ? err.message : err);
+    }
+    return NextResponse.json({ ok: true, counts: summary.counts, holdingsUpdated: summary.holdingsUpdated, recurring });
   } catch (err) {
     console.error('[cron/fund-navs]', err instanceof Error ? err.message : err);
     await alertNavFailure(err instanceof Error ? err.message : String(err));
