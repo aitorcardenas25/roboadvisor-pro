@@ -51,7 +51,7 @@ export const PROVIDER_LABEL: Record<Provider, string> = {
   vanguard: 'vanguard.co.uk', ishares: 'ishares.com (blackrock.com)', xtrackers: 'etf.dws.com', dws: 'funds.dws.com',
   fidelity: 'fidelity.lu', polar: 'polarcapitalfunds.com', jpm: 'am.jpmorgan.com', bestinver: 'bestinver.es',
   magallanes: 'magallanesvalue.com', azvalor: 'azvalor.com', horos: 'horosam.com', cobas: 'cobasam.com',
-  yahoo: 'finance.yahoo.com (tancament de borsa)',
+  yahoo: 'finance.yahoo.com (tancament de borsa o valor liquidatiu)',
 };
 
 const s = (isin: string, provider: Provider, key: string, extra: Partial<FeedSource> = {}): FeedSource => ({ isin, provider, key, ...extra });
@@ -119,25 +119,28 @@ export const NAV_SOURCES: FeedSource[] = [
   s('ES0119199000', 'cobas', 'Cobas Internacional', { shareClass: 'C' }), s('ES0124037005', 'cobas', 'Cobas Selección', { shareClass: 'C' }),
   s('ES0113728002', 'cobas', 'Cobas Grandes Compañías', { shareClass: 'C' }), s('ES0119184002', 'cobas', 'Cobas Iberia', { shareClass: 'C' }),
   s('ES0119207001', 'cobas', 'Cobas Renta'),
+  // Fons sense fitxer oficial llegible des d'un servidor: valor liquidatiu diari de
+  // Yahoo Finance (dades de Morningstar; codis 0P… o <ISIN>.LU). Comprovat el
+  // 14/12/2026 amb les dades oficials: Amundi (amundi.es), extracte de CaixaBank
+  // (DNCA 138,20 i Invesco 40,03) i FT.com — coincideixen al cèntim.
+  s('ES0164853006', 'yahoo', '0P0000XRHI.F'),   // CaixaBank Selección Tendencias Estándar
+  s('ES0113693032', 'yahoo', '0P00000PJM.F'),   // CaixaBank Comunicación Mundial Estándar
+  s('LU1694789709', 'yahoo', '0P0001CH1B.F'),   // DNCA Invest Alpha Bonds N
+  s('LU1775950980', 'yahoo', '0P0001DJU2.F'),   // Invesco Asian Equity Z
+  s('LU0996179346', 'yahoo', '0P00012SL5.F|LU0996179346.LU'),   // Amundi S&P 500 Screened Index RE
+  s('LU0996182563', 'yahoo', 'LU0996182563.LU'),   // Amundi MSCI World AE-C
+  s('LU0389811885', 'yahoo', 'LU0389811885.LU'),   // Amundi Core MSCI Europe AE-C
+  s('LU0996177134', 'yahoo', '0P00012TNM.F|LU0996177134.LU'),   // Amundi Core MSCI Emerging Markets AE-C
+  s('LU0625737910', 'yahoo', 'LU0625737910.LU'),   // Pictet China Index P EUR
   ...STOCK_SOURCES,
 ];
 
 /**
  * Fons amb preus a l'app que encara no tenen cap font que es pugui llegir des
- * d'un servidor: Pictet (la web bloqueja els servidors) i Amundi (la web no
- * dona l'històric sense el navegador). S'han d'entrar a mà.
+ * d'un servidor: s'han d'entrar a mà (ISIN → motiu). Des del 14/12/2026 cap:
+ * Pictet, Amundi i els fons de CaixaBank, DNCA i Invesco van per Yahoo Finance.
  */
 export const MANUAL_ONLY: Record<string, string> = {
-  LU0625737910: 'am.pictet.com no deixa descarregar els preus des d\'un servidor',
-  LU0996182563: 'amundi.es no publica els preus en un fitxer descarregable des d\'un servidor',
-  LU0389811885: 'amundi.es no publica els preus en un fitxer descarregable des d\'un servidor',
-  LU0996177134: 'amundi.es no publica els preus en un fitxer descarregable des d\'un servidor',
-  // Fons d'un client de la beta (2026-12-01). Històric carregat des de FT.com; encara no hi ha font automàtica.
-  ES0164853006: 'sense font automàtica: entrar el preu a mà (caixabankassetmanagement.com)',
-  ES0113693032: 'sense font automàtica: entrar el preu a mà (caixabankassetmanagement.com)',
-  LU1694789709: 'sense font automàtica: entrar el preu a mà (dnca-investments.com)',
-  LU1775950980: 'sense font automàtica: entrar el preu a mà (invesco.com)',
-  LU0996179346: 'amundi.es no publica els preus en un fitxer descarregable des d\'un servidor',
 };
 
 // ─── Utilitats ───────────────────────────────────────────────────────────────

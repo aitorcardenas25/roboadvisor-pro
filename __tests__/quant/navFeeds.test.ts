@@ -146,15 +146,41 @@ describe('runNavAutoUpdate (sense base de dades)', () => {
   it('marca com a fallat un salt impossible i com a manual els fons sense font', async () => {
     await upsertNavs([
       { isin: 'IE00B03HD191', date: '2026-11-16', nav: 64.2997, currency: 'EUR' },
-      { isin: 'LU0625737910', date: '2026-11-16', nav: 125.07, currency: 'EUR' },
+      { isin: 'LU9999999990', date: '2026-11-16', nav: 125.07, currency: 'EUR' },   // fons sense font
     ]);
     const s = await runNavAutoUpdate('cron', { now: new Date('2026-11-25T12:00:00Z'), fetchFn: vanguardFetch([{ price: 30, asOfDate: '2026-11-24' }]) });
     expect(s.funds.find(x => x.isin === 'IE00B03HD191')!.status).toBe('failed');
-    expect(s.funds.find(x => x.isin === 'LU0625737910')!.status).toBe('manual');
+    expect(s.funds.find(x => x.isin === 'LU9999999990')!.status).toBe('manual');
     // Només es miren els fons que ja tenen preus desats (les accions dels clients
     // amb `historyFrom` sempre es miren: carreguen soles l'històric)
     const stocks = new Set(STOCK_SOURCES.map(x => x.isin));
     expect(s.funds.filter(f => !stocks.has(f.isin))).toHaveLength(2);
+  });
+});
+
+describe('fons amb preu de Yahoo', () => {
+  beforeEach(() => __resetNavsForTests());
+  const chart = (pts: [string, number][]) => JSON.stringify({ chart: { result: [{
+    meta: { currency: 'EUR', exchangeTimezoneName: 'Europe/Berlin' },
+    timestamp: pts.map(([d]) => Date.parse(`${d}T07:00:00Z`) / 1000),
+    indicators: { quote: [{ close: pts.map(([, v]) => v) }] },
+  }] } });
+
+  it('desa els dies nous d\'un fons de CaixaBank i rebutja un salt de més del 15 % (no és una acció)', async () => {
+    await upsertNavs([{ isin: 'ES0164853006', date: '2026-12-01', nav: 19.979401, currency: 'EUR' }]);
+    const fetchOk = (async (url: string | URL) => {
+      const u = String(url);
+      return new Response(u.includes('0P0000XRHI.F') ? chart([['2026-12-01', 19.979401], ['2026-12-02', 20.116899]]) : 'no', { status: u.includes('0P0000XRHI.F') ? 200 : 404 });
+    }) as typeof fetch;
+    const s = await runNavAutoUpdate('admin', { now: new Date('2026-12-03T12:00:00Z'), fetchFn: fetchOk });
+    expect(s.funds.find(x => x.isin === 'ES0164853006')).toMatchObject({ status: 'updated', added: 1 });
+
+    const fetchJump = (async (url: string | URL) => {
+      const u = String(url);
+      return new Response(u.includes('0P0000XRHI.F') ? chart([['2026-12-02', 20.116899], ['2026-12-03', 30]]) : 'no', { status: u.includes('0P0000XRHI.F') ? 200 : 404 });
+    }) as typeof fetch;
+    const j = await runNavAutoUpdate('admin', { now: new Date('2026-12-04T12:00:00Z'), fetchFn: fetchJump });
+    expect(j.funds.find(x => x.isin === 'ES0164853006')!.status).toBe('failed');
   });
 });
 

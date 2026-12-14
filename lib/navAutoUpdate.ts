@@ -12,7 +12,7 @@ import { syncHoldingsToNavs } from './clientPortfolios';
 import type { NavPoint } from './navMath';
 import { updateBtcPrices, type CryptoUpdate } from './cryptoPrices';
 import {
-  MANUAL_ONLY, NAV_SOURCES, PROVIDER_LABEL, ecbRates, fetchFeed, toEur,
+  MANUAL_ONLY, NAV_SOURCES, STOCK_SOURCES, PROVIDER_LABEL, ecbRates, fetchFeed, toEur,
   type FeedContext, type FeedDistribution, type FeedPoint, type FeedSource,
 } from './navFeeds';
 
@@ -46,6 +46,7 @@ export const STALE_WORKDAYS = 3;
 const MAX_DAILY_JUMP = 0.15;
 /** Una acció sola sí que pot moure's un 15-40 % en un dia (resultats, notícies): el límit és més ample. */
 const MAX_DAILY_JUMP_STOCK = 0.6;
+const STOCK_ISINS = new Set(STOCK_SOURCES.map(s => s.isin));
 /** Diferència màxima entre la font i el preu desat el mateix dia (arrodoniments, canvi del BCE). */
 const MATCH_TOLERANCE = 0.005;
 const LOOKBACK_DAYS = 21;
@@ -175,7 +176,8 @@ async function updateOne(
     }
     // Control de qualitat 2: un salt de més del 15 % d'un dia per l'altre no es desa
     let prev = backfill ? undefined : last?.nav;
-    const maxJump = src.provider === 'yahoo' ? MAX_DAILY_JUMP_STOCK : MAX_DAILY_JUMP;
+    // Accions: marge ampli (poden pujar o baixar molt en un dia). Fons (també els de Yahoo): 15 %.
+    const maxJump = STOCK_ISINS.has(src.isin) ? MAX_DAILY_JUMP_STOCK : MAX_DAILY_JUMP;
     for (const p of pts) {
       if (prev && Math.abs(p.nav / prev - 1) > maxJump) {
         const factors = src.adjustDistributions ? distributionFactors(feed.distributions ?? [], feed.points, after) : [];
