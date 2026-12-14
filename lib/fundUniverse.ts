@@ -134,11 +134,13 @@ export const ALTERNATE_CLASSES: UniverseFund[] = [
 // surten per triar a les propostes. Afegits 2026-12-01 (fons de CaixaBank d'un
 // client de la beta, fitxa presencial de març 2026). Històric de valors
 // liquidatius des del 02/01/2023 (FT.com); sense font automàtica, el preu diari
-// s'entra a mà (lib/navFeeds.ts, MANUAL_ONLY).
+// s'entra a mà (lib/navFeeds.ts, MANUAL_ONLY). 2026-12-14: l'extracte de
+// CaixaBank mostra que el fons dels EUA és l'Amundi Index S&P 500 RE
+// (LU0996179346), no CaixaBank Bolsa USA.
 export const CLIENT_HELD_FUNDS: UniverseFund[] = [
   { isin: 'ES0164853006', name: 'CaixaBank Selección Tendencias FI Clase Estándar',        category: 'Mixt flexible global (fons de fons)' },
   { isin: 'ES0113693032', name: 'CaixaBank Comunicación Mundial FI Clase Estándar',        category: 'RV Tecnologia i comunicacions' },
-  { isin: 'ES0138615036', name: 'CaixaBank Bolsa USA FI Clase Estándar',                   category: 'RV EUA' },
+  { isin: 'LU0996179346', name: 'Amundi Index S&P 500 RE-C EUR',                         category: 'RV EUA (indexat)' },
   { isin: 'LU1694789709', name: 'DNCA Invest Alpha Bonds N EUR',                          category: 'RF Global flexible' },
   { isin: 'LU1775950980', name: 'Invesco Asian Equity Fund Z Acc EUR',                    category: 'RV Àsia ex-Japó' },
 ];
