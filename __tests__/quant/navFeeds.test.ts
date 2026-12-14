@@ -173,3 +173,86 @@ describe('ajust per dividend', () => {
     expect(navs[1].nav).toBeCloseTo(99.99);
   });
 });
+
+// Regressió 12/2026: iShares va moure el fitxer a blackrock.com i l'adreça antiga
+// retornava la pàgina web; la tasca diària es penjava i només s'actualitzava Vanguard.
+describe('iShares: fitxer nou de blackrock.com', () => {
+  const cell = (v: string) => `<ss:Cell><ss:Data ss:Type="String">${v}</ss:Data></ss:Cell>`;
+  const row = (...v: string[]) => `<ss:Row>${v.map(cell).join('')}</ss:Row>`;
+  const sheet = (name: string, rows: string[]) => `<ss:Worksheet ss:Name="${name}"><ss:Table>${rows.join('')}</ss:Table></ss:Worksheet>`;
+  const book = (cur: string, extra = '') => `<?xml version="1.0"?>\n<ss:Workbook xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">`
+    + sheet('Fund Header', [row('iShares Core MSCI World UCITS ETF'), row(''), row('NAV as of 11/Dec/2026'), row(`${cur} 135.65`)])
+    + sheet('Historical NAVs', [row('', '', '', '', 'Historical NAVs'), row('11/Dec/2026', '135.65', '', ''), row('10/Dec/2026', '135.84', '', ''), row('09/Dec/2026', '1’139.44', '', '')])
+    + extra + '</ss:Workbook>';
+
+  it('llegeix els preus sense capçalera i la moneda del full "Fund Header"', async () => {
+    let asked = '';
+    const fetchFn = (async (u: string | URL | Request) => { asked = String(u); return res(book('USD')); }) as typeof fetch;
+    const r = await fetchFeed({ isin: 'IE00B4L5Y983', provider: 'ishares', key: '251882' }, ctx({ since: '2026-12-01', today: '2026-12-14', fetchFn }));
+    expect(asked).toContain('blackrock.com');
+    expect(asked).toContain('portfolioId=251882');
+    expect(r.points).toEqual([
+      { date: '2026-12-09', nav: 1139.44, currency: 'USD' },
+      { date: '2026-12-10', nav: 135.84, currency: 'USD' },
+      { date: '2026-12-11', nav: 135.65, currency: 'USD' },
+    ]);
+  });
+
+  it('llegeix els dividends amb la moneda dins l\'import', async () => {
+    const dist = sheet('Performance Distributions', [row('Record Date', 'Ex-Date', 'Payable Date', 'Total Distribution'), row('17/Jul/2026', '16/Jul/2026', '29/Jul/2026', 'EUR 1.4093')]);
+    const fetchFn = (async () => res(book('EUR', dist))) as typeof fetch;
+    const r = await fetchFeed({ isin: 'IE00B4WXJJ64', provider: 'ishares', key: '251740', adjustDistributions: true }, ctx({ since: '2026-12-01', today: '2026-12-14', fetchFn }));
+    expect(r.distributions).toEqual([{ exDate: '2026-07-16', amount: 1.4093, currency: 'EUR' }]);
+    expect(r.points.at(-1)).toEqual({ date: '2026-12-11', nav: 135.65, currency: 'EUR' });
+  });
+
+  it('una pàgina web en lloc del fitxer falla de seguida (no es busquen enllaços dins de 3 MB d\'HTML)', async () => {
+    const html = '<!doctype html><html>' + 'x'.repeat(3_000_000) + '</html>';
+    const fetchFn = (async () => res(html)) as typeof fetch;
+    const t = Date.now();
+    await expect(fetchFeed({ isin: 'IE00B4L5Y983', provider: 'ishares', key: '251882' }, ctx({ fetchFn }))).rejects.toThrow(/no és el fitxer/);
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+});
+
+describe('temps límit', () => {
+  const hang = (async (_u: string | URL | Request, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+  })) as typeof fetch;
+
+  it('una web que no respon es talla i les altres descàrregues a la mateixa web fallen de seguida', async () => {
+    const c = ctx({ fetchFn: hang, timeoutMs: 50 });
+    await expect(fetchFeed({ isin: 'IE00B4L5Y983', provider: 'ishares', key: '251882' }, c)).rejects.toThrow(/no ha respost/);
+    const t = Date.now();
+    await expect(fetchFeed({ isin: 'IE00B4K48X80', provider: 'ishares', key: '251861' }, c)).rejects.toThrow(/no s'ha tornat a provar/);
+    expect(Date.now() - t).toBeLessThan(40);
+  });
+
+  it('una web que envia el cos a poc a poc també es talla', async () => {
+    const slowBody = (async () => new Response(new ReadableStream({ start(ctrl) { ctrl.enqueue(new TextEncoder().encode('<?xml')); } }))) as typeof fetch;
+    await expect(fetchFeed({ isin: 'ES0119199000', provider: 'cobas', key: 'Cobas Internacional', shareClass: 'C' }, ctx({ fetchFn: slowBody, timeoutMs: 50 })))
+      .rejects.toThrow(/no ha respost/);
+  });
+
+  it('l\'actualització acaba dins del temps i deixa el resum encara que una web es pengi', async () => {
+    __resetNavsForTests();
+    await upsertNavs([
+      { isin: 'IE00B03HD191', date: '2026-11-21', nav: 59.5, currency: 'EUR' },
+      { isin: 'IE00B4L5Y983', date: '2026-11-21', nav: 120, currency: 'USD' },
+    ]);
+    const fetchFn = (async (u: string | URL | Request, init?: RequestInit) => {
+      if (String(u).includes('vanguard.co.uk')) {
+        return res(JSON.stringify({ data: { funds: [{ pricingDetails: { navPrices: { items: [
+          { price: 59.5, asOfDate: '2026-11-21', currencyCode: 'EUR' }, { price: 60, asOfDate: '2026-11-24', currencyCode: 'EUR' },
+        ] } } }] } }));
+      }
+      if (/kraken|coingecko|bitstamp/.test(String(u))) return res('no', 404);   // el bitcoin va a part
+      return hang(u, init);
+    }) as typeof fetch;
+    const t = Date.now();
+    const s = await runNavAutoUpdate('cron', { now: new Date('2026-11-25T12:00:00Z'), fetchFn, timeoutMs: 100, budgetMs: 1000 });
+    expect(Date.now() - t).toBeLessThan(5000);
+    expect(s.funds.find(f => f.isin === 'IE00B03HD191')?.status).toBe('updated');
+    expect(s.funds.find(f => f.isin === 'IE00B4L5Y983')).toMatchObject({ status: 'failed' });
+  });
+});

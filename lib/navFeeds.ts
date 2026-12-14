@@ -48,7 +48,7 @@ export interface FeedSource {
 
 /** Nom de la font per als avisos de l'admin. */
 export const PROVIDER_LABEL: Record<Provider, string> = {
-  vanguard: 'vanguard.co.uk', ishares: 'ishares.com', xtrackers: 'etf.dws.com', dws: 'funds.dws.com',
+  vanguard: 'vanguard.co.uk', ishares: 'ishares.com (blackrock.com)', xtrackers: 'etf.dws.com', dws: 'funds.dws.com',
   fidelity: 'fidelity.lu', polar: 'polarcapitalfunds.com', jpm: 'am.jpmorgan.com', bestinver: 'bestinver.es',
   magallanes: 'magallanesvalue.com', azvalor: 'azvalor.com', horos: 'horosam.com', cobas: 'cobasam.com',
   yahoo: 'finance.yahoo.com (tancament de borsa)',
@@ -143,7 +143,7 @@ export const MANUAL_ONLY: Record<string, string> = {
 // ─── Utilitats ───────────────────────────────────────────────────────────────
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-const TIMEOUT_MS = 25_000;
+const TIMEOUT_MS = 20_000;
 
 export type FetchFn = typeof fetch;
 
@@ -153,22 +153,66 @@ export interface FeedContext {
   today: string;          // avui a Madrid (aaaa-mm-dd)
   fetchFn?: FetchFn;
   cache?: Map<string, Promise<Buffer>>;
+  /**
+   * Webs que ja no han respost a temps en aquesta execució: les descàrregues
+   * següents a la mateixa web fallen de seguida, perquè una sola web lenta no
+   * esgoti el temps de tota l'actualització (va passar amb iShares el 12/2026).
+   */
+  slowHosts?: Map<string, string>;
+  /** Límit de temps de tota l'execució (ms des de 1970). Després no es comença cap descàrrega. */
+  deadline?: number;
+  /** Temps màxim de cada descàrrega (ms). Per defecte 20 s. */
+  timeoutMs?: number;
 }
+
+/** Error de temps esgotat (la web no ha respost a temps). */
+export class FeedTimeoutError extends Error {}
 
 async function download(ctx: FeedContext, url: string, init: RequestInit = {}): Promise<Buffer> {
   const key = `${init.method ?? 'GET'} ${url} ${typeof init.body === 'string' ? init.body : ''}`;
   ctx.cache ??= new Map();
+  ctx.slowHosts ??= new Map();
   const hit = ctx.cache.get(key);
   if (hit) return hit;
+  const host = new URL(url).host;
+  const slow = ctx.slowHosts.get(host);
+  if (slow) return Promise.reject(new FeedTimeoutError(`${host} no respon (${slow}); no s'ha tornat a provar en aquesta execució`));
+  if (ctx.deadline && Date.now() >= ctx.deadline) {
+    return Promise.reject(new FeedTimeoutError('s\'ha acabat el temps de l\'actualització abans de poder llegir aquesta font'));
+  }
+  const timeoutMs = Math.max(1, Math.min(ctx.timeoutMs ?? TIMEOUT_MS, ctx.deadline ? ctx.deadline - Date.now() : Infinity));
   const p = (async () => {
-    const res = await (ctx.fetchFn ?? fetch)(url, {
-      ...init,
-      headers: { 'user-agent': UA, accept: '*/*', 'accept-language': 'es-ES,es;q=0.9,en;q=0.8', ...(init.headers ?? {}) },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+    // El límit cobreix la resposta sencera (capçaleres i cos): una web que envia
+    // les dades a poc a poc també es talla.
+    const ac = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        ac.abort();
+        reject(new FeedTimeoutError(`${host} no ha respost en ${Math.round(timeoutMs / 1000)} s`));
+      }, timeoutMs);
     });
-    if (!res.ok) throw new Error(`${new URL(url).host} ha respost ${res.status}`);
-    return Buffer.from(await res.arrayBuffer());
+    try {
+      return await Promise.race([expired, (async () => {
+        const res = await (ctx.fetchFn ?? fetch)(url, {
+          ...init,
+          headers: { 'user-agent': UA, accept: '*/*', 'accept-language': 'es-ES,es;q=0.9,en;q=0.8', ...(init.headers ?? {}) },
+          redirect: 'follow',
+          signal: ac.signal,
+        });
+        if (!res.ok) throw new Error(`${host} ha respost ${res.status}`);
+        return Buffer.from(await res.arrayBuffer());
+      })()]);
+    } catch (err) {
+      const timedOut = err instanceof FeedTimeoutError || (err instanceof Error && /abort|timeout/i.test(err.name + err.message));
+      if (timedOut) {
+        ctx.slowHosts!.set(host, 'no ha respost a temps');
+        throw err instanceof FeedTimeoutError ? err : new FeedTimeoutError(`${host} no ha respost a temps`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   })();
   ctx.cache.set(key, p);
   p.catch(() => ctx.cache?.delete(key));
@@ -287,25 +331,41 @@ async function vanguard(src: FeedSource, ctx: FeedContext): Promise<FeedResult> 
   return { points: items.map(i => ({ date: String(i.asOfDate).slice(0, 10), nav: Number(i.price), currency: i.currencyCode || 'EUR' })) };
 }
 
-async function ishares(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
-  const base = 'https://www.ishares.com/ch/individual/en/products';
-  let buf = await download(ctx, `${base}/${src.key}/x/1535604580403.ajax?fileType=xls&fileName=fund&dataType=fund`).catch(() => null);
-  if (!buf || !/<(?:\w+:)?Workbook\b/.test(buf.subarray(0, 4000).toString('utf8'))) {
-    // L'adreça del fitxer pot canviar: la busquem a la fitxa del producte.
-    const page = await downloadText(ctx, `${base}/${src.key}/x`);
-    const link = page.match(/[^"'\s]*\.ajax\?fileType=xls[^"'\s]*/)?.[0];
-    if (!link) throw new Error('ishares.com: no s\'ha trobat l\'enllaç de descàrrega');
-    buf = await download(ctx, new URL(link.replace(/&amp;/g, '&'), 'https://www.ishares.com').href);
-  }
+/** Fitxer de dades d'un producte d'iShares (SpreadsheetML de BlackRock). */
+export const isharesFileUrl = (key: string) =>
+  `https://www.blackrock.com/varnish-api/uk-retail01-product-data/product-data/api/v1/get-fund-document?appType=PRODUCT_PAGE&appSubType=ISHARES&targetSite=ishares-ch&locale=en_CH&portfolioId=${encodeURIComponent(key)}&component=fundDownloadV2&userType=individual`;
+
+/**
+ * Llegeix el fitxer d'iShares. Des del 12/2026 la descàrrega és a blackrock.com
+ * (l'adreça antiga d'ishares.com retorna la pàgina web, de 3 MB). Format:
+ *  - full "Historical NAVs" sense capçalera: [data dd/Mon/aaaa, valor, …]
+ *  - moneda al full "Fund Header" (p. ex. "USD 135.65")
+ *  - dividends al full "Performance Distributions" (Ex-Date, Total Distribution "EUR 1.4093")
+ * També entén el format antic (full "Historical" amb capçalera "NAV per Share").
+ */
+export function parseIsharesWorkbook(buf: Buffer, wantDistributions = false): FeedResult {
+  const head = buf.subarray(0, 4000).toString('utf8');
+  if (!/<(?:\w+:)?Workbook\b/.test(head)) throw new Error('ishares.com: la descàrrega no és el fitxer de dades del fons');
   // L'XML d'iShares de vegades porta '&' sense escapar
   const sheets = readSheets(Buffer.from(buf.toString('utf8').replace(/&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/gi, '&amp;')));
-  const hist = sheets.find(sh => /^historical$/i.test(sh.name));
-  if (!hist) throw new Error('ishares.com: el fitxer no té la fulla "Historical"');
-  const points = seriesFromSheet(hist, /^nav per share$/i, 'USD');
+  const header = sheets.find(sh => /^fund header$/i.test(sh.name));
+  const headerCur = header?.rows.flat().map(c => c.trim().match(/^([A-Z]{3})\s+[\d.,’']+$/)?.[1]).find(Boolean);
+  const defaultCur = headerCur ?? 'USD';
+  const hist = sheets.find(sh => /^historical( navs)?$/i.test(sh.name));
+  if (!hist) throw new Error('ishares.com: el fitxer no té la fulla de preus històrics');
+  let points = seriesFromSheet(hist, /^nav per share$/i, defaultCur);
+  if (!points.length) {
+    for (const r of hist.rows) {
+      const date = parseFeedDate(r[0]);
+      const nav = parseFeedNumber(r[1]);
+      if (date && nav !== null && nav > 0) points.push({ date, nav, currency: defaultCur });
+    }
+  }
+  points = points.sort((a, b) => a.date.localeCompare(b.date));
   let distributions: FeedDistribution[] | undefined;
-  if (src.adjustDistributions) {
-    const dist = sheets.find(sh => /distribution/i.test(sh.name));
+  if (wantDistributions) {
     distributions = [];
+    const dist = sheets.find(sh => /distribution/i.test(sh.name));
     if (dist) {
       for (let h = 0; h < Math.min(dist.rows.length, 20); h++) {
         const ex = dist.rows[h].findIndex(c => /ex[\s-]?date/i.test(c));
@@ -314,13 +374,18 @@ async function ishares(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
         const cur = dist.rows[h].findIndex(c => /^currency$/i.test(c));
         for (const r of dist.rows.slice(h + 1)) {
           const exDate = parseFeedDate(r[ex]); const amount = parseFeedNumber(r[amt]);
-          if (exDate && amount && amount > 0) distributions.push({ exDate, amount, currency: cur >= 0 && r[cur] ? r[cur] : (points[0]?.currency ?? 'USD') });
+          const inCell = String(r[amt] ?? '').match(/\b([A-Z]{3})\b/)?.[1];
+          if (exDate && amount && amount > 0) distributions.push({ exDate, amount, currency: (cur >= 0 && r[cur]) || inCell || defaultCur });
         }
         break;
       }
     }
   }
   return { points, distributions };
+}
+
+async function ishares(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
+  return parseIsharesWorkbook(await download(ctx, isharesFileUrl(src.key)), !!src.adjustDistributions);
 }
 
 async function xtrackers(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {

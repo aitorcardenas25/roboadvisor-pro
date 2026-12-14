@@ -50,6 +50,12 @@ const MAX_DAILY_JUMP_STOCK = 0.6;
 const MATCH_TOLERANCE = 0.005;
 const LOOKBACK_DAYS = 21;
 const CONCURRENCY = 6;
+/**
+ * Temps màxim per llegir les fonts. Vercel talla la funció als 300 s
+ * (maxDuration) i, si la talla, no queda cap resum ni s'envia l'avís: per això
+ * es para abans i els fons que no s'han pogut provar surten com a fallats.
+ */
+export const RUN_BUDGET_MS = 200_000;
 
 export const madridToday = (now = new Date()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
@@ -228,11 +234,31 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
 }
 
 /** Executa l'actualització de tots els fons. */
-export async function runNavAutoUpdate(trigger: 'cron' | 'admin', opts: { fetchFn?: typeof fetch; now?: Date } = {}): Promise<AutoUpdateSummary> {
+/**
+ * Ordre d'execució: alterna les gestores (Vanguard, iShares, Bestinver, …) en
+ * lloc d'anar-les fent en bloc, perquè una web lenta no ocupi tots els torns.
+ */
+export function interleaveByProvider(sources: FeedSource[]): FeedSource[] {
+  const groups = new Map<string, FeedSource[]>();
+  for (const s of sources) groups.set(s.provider, [...(groups.get(s.provider) ?? []), s]);
+  const lists = [...groups.values()];
+  const out: FeedSource[] = [];
+  for (let i = 0; out.length < sources.length; i++) for (const l of lists) if (l[i]) out.push(l[i]);
+  return out;
+}
+
+export async function runNavAutoUpdate(
+  trigger: 'cron' | 'admin',
+  opts: { fetchFn?: typeof fetch; now?: Date; budgetMs?: number; timeoutMs?: number } = {},
+): Promise<AutoUpdateSummary> {
   const startedAt = (opts.now ?? new Date()).toISOString();
   const today = madridToday(opts.now);
+  const deadline = Date.now() + (opts.budgetMs ?? RUN_BUDGET_MS);
   const stored = await lastStored();
-  const ctx: FeedContext = { since: addDays(today, -LOOKBACK_DAYS), today, fetchFn: opts.fetchFn };
+  const ctx: FeedContext = {
+    since: addDays(today, -LOOKBACK_DAYS), today, fetchFn: opts.fetchFn,
+    cache: new Map(), slowHosts: new Map(), deadline, timeoutMs: opts.timeoutMs,
+  };
   // Canvis del BCE des del primer dia que pot fer falta (el fons més endarrerit), amb marge
   const earliest = [...stored.values()].reduce((m, p) => (p.date < m ? p.date : m), ctx.since);
   const firstHistory = NAV_SOURCES.reduce((m, s) => (s.historyFrom && s.historyFrom < m ? s.historyFrom : m), earliest);
@@ -251,13 +277,22 @@ export async function runNavAutoUpdate(trigger: 'cron' | 'admin', opts: { fetchF
   // nou s'ha de carregar primer amb l'històric complet des de «Preus dels fons»).
   // Les accions i ETF dels clients (amb `historyFrom`) carreguen soles l'històric,
   // encara que no tinguin cap preu desat (la importació de l'Excel no en crea).
-  const results = await pool(NAV_SOURCES.filter(src => stored.has(src.isin) || !!src.historyFrom), CONCURRENCY, async src => {
+  const todo = interleaveByProvider(NAV_SOURCES.filter(src => stored.has(src.isin) || !!src.historyFrom));
+  const results = await pool(todo, CONCURRENCY, async src => {
     const last = stored.get(src.isin);
+    if (Date.now() >= deadline) {
+      return { update: {
+        isin: src.isin, name: lookupIsin(src.isin)?.name ?? last?.name ?? src.isin, source: PROVIDER_LABEL[src.provider],
+        added: 0, lastDate: last?.date ?? null, status: 'failed' as const,
+        message: 'no s\'ha arribat a provar: s\'ha acabat el temps de l\'actualització (altres webs han anat lentes)',
+      } };
+    }
     const backfill = src.historyFrom ? needsBackfill(src, await firstStoredDate(src.isin)) : false;
     const since = backfill ? src.historyFrom! : last ? (last.date < ctx.since ? last.date : ctx.since) : ctx.since;
     return updateOne(src, { ...ctx, since }, last, rates, backfill);
   });
-  const funds = results.map(r => r.update);
+  const order = new Map(NAV_SOURCES.map((x, i) => [x.isin, i]));
+  const funds = results.map(r => r.update).sort((a, b) => (order.get(a.isin) ?? 0) - (order.get(b.isin) ?? 0));
   // Bitcoin: independent dels fons (si falla no n'atura cap)
   const crypto = [await updateBtcPrices({ fetchFn: opts.fetchFn, now: opts.now })];
 
