@@ -125,6 +125,10 @@ CREATE TABLE IF NOT EXISTS users (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret     TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TIMESTAMPTZ;
 
+-- Propietari del compte (2026-12): l'únic admin que pot donar/treure accés i eliminar clients.
+-- Qualsevol altre admin és "limitat". Marca el teu admin a mà: UPDATE users SET is_owner = true WHERE username = '…';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- ── Audit log ──────────────────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS audit_log (

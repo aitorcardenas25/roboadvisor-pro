@@ -236,6 +236,22 @@ export async function sendBetaWelcome(to: string, name: string, username: string
   return deliver(to, subject, base(subject, body));
 }
 
+/** Invitació a un administrador (accés limitat: no pot eliminar clients ni altres admins). */
+export async function sendAdminInvite(to: string, name: string, username: string, activationUrl?: string): Promise<EmailResult> {
+  const subject = 'Accés a l\'administració de Factor OTC';
+  const first = esc(name.split(' ')[0] || name);
+  const body = `${h2(`Hola, ${first}!`)}
+    ${p_('Ja tens un usuari d\'administrador a Factor OTC. Hi podràs veure i treballar les fitxes dels clients, les propostes, els informes i els preus dels fons.')}
+    ${p_(`El teu usuari és <strong>${esc(username)}</strong>.`)}
+    ${activationUrl
+      ? `${p_('Primer tria la teva contrasenya amb aquest botó. L\'enllaç és personal, val 7 dies i només es pot fer servir una vegada.')}
+         ${button(activationUrl, 'Crear la meva contrasenya')}`
+      : button(`${appUrl()}/admin`, 'Entrar a l\'administració')}
+    ${p_(`Després entra per <a href="${appUrl()}/admin">${esc(appUrl().replace(/^https?:\/\//, ''))}/admin</a>. Et recomanem activar la verificació en dos passos a Sistema → Seguretat.`)}
+    ${small('Aquest accés és personal: no el comparteixis. Hi ha dades financeres de persones reals; tracta-les amb discreció. Les accions queden registrades.')}`;
+  return deliver(to, subject, base(subject, body));
+}
+
 /** Enllaç per canviar la contrasenya oblidada (val 1 hora). */
 export async function sendPasswordReset(to: string, name: string, resetUrl: string): Promise<EmailResult> {
   const subject = 'Canvia la teva contrasenya de Factor OTC';

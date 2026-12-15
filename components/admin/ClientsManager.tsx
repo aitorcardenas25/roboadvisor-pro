@@ -15,6 +15,7 @@ interface ClientUser {
   subscriptionPlan?:   'free' | 'active' | 'premium';
   subscriptionStatus?: 'active' | 'inactive' | 'suspended';
   stage?:              AdvisorStage;
+  isOwner?:            boolean;
 }
 
 const STAGE_TONE: Record<AdvisorStage, string> = {
@@ -66,13 +67,16 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
   const [saving, setSaving]     = useState(false);
   const [error, setError]       = useState('');
   const [success, setSuccess]   = useState('');
+  // Només el propietari pot donar/treure accés, crear admins i desactivar comptes.
+  const [isOwner, setIsOwner]   = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/admin/clients');
-      const { users: data } = await res.json();
+      const { users: data, me } = await res.json();
       setUsers(data ?? []);
+      setIsOwner(!!me?.isOwner);
     } catch {
       setError('No s\'han pogut carregar els clients');
     } finally {
@@ -142,16 +146,31 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
     } catch { /* silent */ }
   }
 
-  async function handleDeactivate(id: string) {
-    if (!confirm('Desactivar aquest usuari?')) return;
+  async function handleReactivate(u: ClientUser) {
+    if (!confirm(`Tornar a donar accés a ${u.name}?`)) return;
+    setError('');
+    const res = await fetch('/api/admin/clients', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: u.id, active: true }),
+    });
+    if (!res.ok) { setError((await res.json().catch(() => ({}))).error ?? 'No s\'ha pogut reactivar'); return; }
+    setUsers(prev => prev.map(x => x.id === u.id ? { ...x, active: true } : x));
+  }
+
+  async function handleDeactivate(u: ClientUser) {
+    const msg = u.role === 'admin'
+      ? `Treure l'accés d'administrador a ${u.name}? Si té la sessió oberta, es tancarà en menys d'un minut.`
+      : `Desactivar ${u.name}? No podrà entrar a l'app (les dades no s'esborren).`;
+    if (!confirm(msg)) return;
+    setError('');
     try {
-      await fetch('/api/admin/clients', {
+      const res = await fetch('/api/admin/clients', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id: u.id }),
       });
-      setUsers(prev => prev.map(u => u.id === id ? { ...u, active: false } : u));
-    } catch { /* silent */ }
+      if (!res.ok) { setError((await res.json().catch(() => ({}))).error ?? 'No s\'ha pogut desactivar'); return; }
+      setUsers(prev => prev.map(x => x.id === u.id ? { ...x, active: false } : x));
+    } catch { setError('Error de connexió'); }
   }
 
   const activeCount = users.filter(u => u.active).length;
@@ -252,7 +271,7 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
                   </div>
                 ))}
               </div>
-              <div className="mb-4">
+              {isOwner && <div className="mb-4">
                 <label className="block text-ink-muted text-xs mb-1">Rol</label>
                 <select
                   value={form.role}
@@ -264,7 +283,13 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
                     </option>
                   ))}
                 </select>
-              </div>
+                {form.role === 'admin' && (
+                  <p className="mt-2 text-ink-muted text-xs">
+                    Admin limitat: podrà treballar amb els clients, però no podrà eliminar ni desactivar cap client,
+                    ni crear altres admins ni tocar el teu compte. Tu li pots treure l&apos;accés quan vulguis.
+                  </p>
+                )}
+              </div>}
               <label className="flex items-center gap-2 mb-4 text-ink-soft text-sm">
                 <input type="checkbox" checked={form.sendWelcome}
                   onChange={e => setForm(prev => ({ ...prev, sendWelcome: e.target.checked }))} />
@@ -275,7 +300,7 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
                   type="submit"
                   disabled={saving}
                   className="px-4 py-2 bg-accent hover:bg-accent-hover disabled:opacity-50 text-accent-ink font-semibold text-sm rounded-lg transition-all">
-                  {saving ? 'Creant...' : 'Crear client'}
+                  {saving ? 'Creant...' : form.role === 'admin' ? 'Crear admin' : 'Crear client'}
                 </button>
                 <button
                   type="button"
@@ -333,8 +358,13 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
 
                 {/* Role selector */}
                 <div className="col-span-2">
-                  {u.role === 'admin' ? (
-                    <Badge role={u.role} active={u.active} />
+                  {u.role === 'admin' || !isOwner ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Badge role={u.role} active={u.active} />
+                      {u.role === 'admin' && (
+                        <span className="text-ink-muted text-[11px]">{u.isOwner ? 'propietari' : 'limitat'}</span>
+                      )}
+                    </span>
                   ) : (
                     <select
                       value={u.role}
@@ -370,7 +400,7 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
                       Obrir
                     </button>
                   )}
-                  {u.active && u.role === 'client' && (
+                  {u.active && (u.role === 'client' || (isOwner && !u.isOwner)) && (
                     <button
                       onClick={() => handleWelcome(u)}
                       title="Enllaç d'accés: el client crea o canvia la seva contrasenya"
@@ -381,19 +411,25 @@ export default function ClientsManager({ onViewClient }: { onViewClient?: (id: s
                       </svg>
                     </button>
                   )}
-                  {u.active && u.role !== 'admin' && (
+                  {isOwner && u.active && !u.isOwner && (
                     <button
-                      onClick={() => handleDeactivate(u.id)}
-                      title="Desactivar"
+                      onClick={() => handleDeactivate(u)}
+                      title={u.role === 'admin' ? 'Treure l\'accés' : 'Desactivar'}
+                      aria-label={`${u.role === 'admin' ? 'Treure l\'accés a' : 'Desactivar'} ${u.name}`}
                       className="p-1.5 text-ink-muted hover:text-negative hover:bg-negative/10 rounded-md transition-all">
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
                       </svg>
                     </button>
                   )}
-                  {!u.active && (
+                  {!u.active && (isOwner ? (
+                    <button onClick={() => handleReactivate(u)} title="Tornar a donar accés"
+                      className="px-2 py-1 text-xs text-ink-muted hover:text-accent rounded-md">
+                      Reactivar
+                    </button>
+                  ) : (
                     <span className="text-ink-muted text-xs">Off</span>
-                  )}
+                  ))}
                 </div>
               </div>
             ))}

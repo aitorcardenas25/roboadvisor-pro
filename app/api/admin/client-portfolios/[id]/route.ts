@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
+import { getAdminActor, OWNER_ONLY_ERROR } from '@/lib/adminAccess';
 import {
   getPortfolioById, deleteClientPortfolio, updatePortfolioMeta,
   addHolding, updateHolding, removeHolding, updateHoldingPrice,
@@ -132,9 +133,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 }
 
+// Esborrar la cartera sencera d'un client: només el propietari (un admin limitat no pot eliminar clients).
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions) as S;
-  if (!isAdmin(session)) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
+  const actor = await getAdminActor(session);
+  if (!actor) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
+  if (!actor.isOwner) return NextResponse.json({ error: OWNER_ONLY_ERROR }, { status: 403 });
   const { id } = await params;
   const ok = await deleteClientPortfolio(id);
   if (!ok) return NextResponse.json({ error: 'No trobat' }, { status: 404 });
