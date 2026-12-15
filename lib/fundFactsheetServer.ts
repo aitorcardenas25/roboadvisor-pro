@@ -10,6 +10,7 @@ import { NAV_SOURCES } from './navFeeds';
 import { fundExposure, fundRegions, fundSectors, REGION_LABEL, SECTOR_LABEL, type Region, type Sector } from './fundExposure';
 import { computeFactsheet, lastClosedMonth, type FundFactsheet } from './fundFactsheet';
 import type { NavPoint } from './navMath';
+import { officialTer } from './officialTer';
 
 /** Classes de distribució on el preu desat ja inclou el dividend (lib/navFeeds.ts). */
 const TOTAL_RETURN_ISINS = new Set(NAV_SOURCES.filter(s => s.adjustDistributions).map(s => s.isin));
@@ -17,8 +18,14 @@ const isDistribution = (isin: string, name: string) => looksLikeDistributionClas
 
 interface FundRef { isin: string; name: string; category: string; ter?: number; terSource?: string; selectable: boolean }
 
+/** El TER oficial (KID o web de la gestora, lib/officialTer.ts) mana sobre qualsevol altre. */
+function withOfficialTer(ref: FundRef): FundRef {
+  const o = officialTer(ref.isin);
+  return o ? { ...ref, ter: o.ter, terSource: o.source } : ref;
+}
+
 const fromUniverse = (f: UniverseFund, selectable: boolean): FundRef =>
-  ({ isin: f.isin, name: f.name, category: f.category, ter: f.ter, terSource: f.terSource, selectable });
+  withOfficialTer({ isin: f.isin, name: f.name, category: f.category, ter: f.ter, terSource: f.terSource, selectable });
 
 /**
  * Fons amb fitxa: els que es poden triar a les propostes (llista de l'assessor i,
@@ -34,8 +41,8 @@ export function factsheetFunds(isinsWithNavs: Set<string>): FundRef[] {
     const isin = p.isin?.toUpperCase();
     if (!isin || seen.has(isin) || !isinsWithNavs.has(isin)) continue;
     seen.add(isin);
-    // TER del catàleg antic sense font: no es mostra (surt «pendent de verificar»).
-    out.push({ isin, name: p.name, category: p.category, selectable: true });
+    // TER del catàleg antic sense font: no es mostra; només el TER oficial, si n'hi ha.
+    out.push(withOfficialTer({ isin, name: p.name, category: p.category, selectable: true }));
   }
   return out;
 }
@@ -46,10 +53,11 @@ function refFor(rawIsin: string): FundRef {
   if (u) {
     // Una altra classe del mateix fons no hereta el TER (pot ser diferent).
     const main = ADVISOR_FUNDS.some(f => f.isin === isin) || CLIENT_HELD_FUNDS.some(f => f.isin === isin);
-    return { ...fromUniverse(u, main), ...(main ? {} : { ter: undefined, terSource: undefined }) };
+    if (main) return fromUniverse(u, true);
+    return withOfficialTer({ ...fromUniverse(u, false), ter: undefined, terSource: undefined });
   }
   const known = lookupIsin(isin);
-  return { isin, name: known?.name ?? isin, category: known?.category ?? '', selectable: false };
+  return withOfficialTer({ isin, name: known?.name ?? isin, category: known?.category ?? '', selectable: false });
 }
 
 function sheet(ref: FundRef, pts: NavPoint[], refMonth: string): FundFactsheet & { selectable: boolean } {

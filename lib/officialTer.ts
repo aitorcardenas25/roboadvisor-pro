@@ -1,0 +1,67 @@
+// lib/officialTer.ts — despeses corrents (TER/OCF) oficials per fons.
+// Cada xifra ve del KID (documento de datos fundamentales) o de la web/fitxa oficial
+// de la gestora, amb la data de consulta. Per als KID PRIIPs és la línia «Comisiones
+// de gestión y otros costes administrativos o de funcionamiento» (sense costos
+// d'operació). Si un fons no hi és, la fitxa mostra «Pendent»: no s'inventa cap xifra.
+
+export interface OfficialTer { ter: number; source: string }
+
+export const OFFICIAL_TER: Record<string, OfficialTer> = {
+  IE00B4L5Y983: { ter: 0.2, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00B4K48X80: { ter: 0.12, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00BKM4GZ66: { ter: 0.18, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00BDBRDM35: { ter: 0.1, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00BF4RFH31: { ter: 0.35, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00B4WXJJ64: { ter: 0.07, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00B5BMR087: { ter: 0.07, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00B6R51Z18: { ter: 0.55, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00BJ5JP105: { ter: 0.18, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE000NFR7C63: { ter: 0.45, source: 'iShares (BlackRock), web oficial del fons 15/12/2026 (TER)' },
+  IE00B03HD191: { ter: 0.18, source: 'Vanguard, web oficial del fons 15/12/2026 (OCF/TER)' },
+  IE0031786696: { ter: 0.23, source: 'Vanguard, web oficial del fons 15/12/2026 (OCF/TER)' },
+  IE0032126645: { ter: 0.1, source: 'Vanguard, web oficial del fons 15/12/2026 (OCF/TER)' },
+  IE0007987708: { ter: 0.12, source: 'Vanguard, web oficial del fons 15/12/2026 (OCF/TER)' },
+  IE00BK5BQT80: { ter: 0.14, source: 'Vanguard, web oficial del fons 15/12/2026 (OCF/TER)' },
+  ES0114673033: { ter: 1.8, source: 'Bestinver, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0114638036: { ter: 1.8, source: 'Bestinver, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0114561006: { ter: 1.6, source: 'Bestinver, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0183793001: { ter: 1.6, source: 'Bestinver, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0147622031: { ter: 1.9, source: 'Bestinver, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0112763000: { ter: 1.8, source: 'Bestinver, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0114675038: { ter: 0.6, source: 'Bestinver, KID oficial (DFI 31/12/2022) consultat 15/12/2026 (costos corrents)' },
+  ES0183091000: { ter: 0.2, source: 'Bestinver, KID oficial (DFI 31/12/2022) consultat 15/12/2026 (costos corrents)' },
+  ES0112611001: { ter: 1.89, source: 'Azvalor, KID oficial (DFP 09/01/2026) consultat 15/12/2026 (costos corrents)' },
+  ES0112616000: { ter: 1.91, source: 'Azvalor, KID oficial (DFP 09/01/2026) consultat 15/12/2026 (costos corrents)' },
+  ES0112609005: { ter: 1.91, source: 'Azvalor, KID oficial (DFP 09/01/2026) consultat 15/12/2026 (costos corrents)' },
+  ES0112602000: { ter: 2.31, source: 'Azvalor, KID oficial (DFP 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0112601002: { ter: 0.57, source: 'Azvalor, KID oficial (DFP 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0159201013: { ter: 1.8, source: 'Magallanes, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0159259011: { ter: 1.8, source: 'Magallanes, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0159202011: { ter: 1.8, source: 'Magallanes, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0146309002: { ter: 1.87, source: 'Horos, KID oficial (DFI febrer 2026) consultat 15/12/2026 (costos corrents: 187 € per cada 10.000 €)' },
+  ES0146311008: { ter: 1.93, source: 'Horos, KID oficial (DFI 2026) consultat 15/12/2026 (costos corrents: 193 € per cada 10.000 €)' },
+  ES0119199000: { ter: 1.62, source: 'Cobas AM, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0124037005: { ter: 1.63, source: 'Cobas AM, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0113728002: { ter: 1.24, source: 'Cobas AM, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0119184002: { ter: 1.69, source: 'Cobas AM, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  ES0119207001: { ter: 0.31, source: 'Cobas AM, KID oficial (DFI 31/12/2025) consultat 15/12/2026 (costos corrents)' },
+  IE00BQQP9G91: { ter: 0.55, source: 'VanEck, web oficial del fons 15/12/2026 (TER)' },
+  LU0292107991: { ter: 0.65, source: 'Xtrackers (DWS), web oficial del fons 15/12/2026 (All-in fee/TER)' },
+  IE000F354Q61: { ter: 0.25, source: 'Xtrackers (DWS), web oficial del fons 15/12/2026 (All-in fee/TER)' },
+  LU0273159177: { ter: 1.61, source: 'DWS, KID oficial (exacte a 01/12/2026) consultat 15/12/2026 (costos corrents)' },
+  DE000DWS1U90: { ter: 1.45, source: 'DWS, KID oficial (exacte a 16/04/2026) consultat 15/12/2026 (costos corrents)' },
+  LU0034353002: { ter: 0.25, source: 'DWS, KID oficial (exacte a 01/12/2026) consultat 15/12/2026 (costos corrents)' },
+  LU1841614867: { ter: 1.89, source: 'Fidelity International, web oficial (fidelity.co.uk) consultat 15/12/2026 (Ongoing charge)' },
+  LU0353647737: { ter: 1.9, source: 'Fidelity International, web oficial (fidelity.co.uk) consultat 15/12/2026 (Ongoing charge)' },
+  LU1627197004: { ter: 1.9, source: 'Fidelity International, web oficial (fidelity.co.uk) consultat 15/12/2026 (Ongoing charge)' },
+  LU2813189938: { ter: 1.92, source: 'Fidelity International, fitxa mensual oficial 30/11/2026 (OCF a 30/04/2026)' },
+  LU3123374798: { ter: 1.91, source: 'Fidelity International, fitxa mensual oficial 30/11/2026 (OCF a 30/04/2026)' },
+  LU0252963896: { ter: 1.31, source: 'BlackRock, web oficial del fons consultat 15/12/2026 (Ongoing charges)' },
+  LU0329202252: { ter: 1.81, source: 'J.P. Morgan AM, web oficial del fons consultat 15/12/2026 (Ongoing charge)' },
+  LU0389811885: { ter: 0.3, source: 'Amundi, fitxa mensual oficial 31/10/2026 (costos de gestió i altres costos administratius o de funcionament)' },
+  ES0164853006: { ter: 2.61, source: 'CaixaBank AM, KID oficial (DFI 31/12/2023, el més recent publicat a caixabank.es) consultat 15/12/2026 (costos corrents)' },
+  ES0113693032: { ter: 2.03, source: 'CaixaBank AM, KID oficial (DFI 31/12/2023, el més recent publicat a caixabank.es) consultat 15/12/2026 (costos corrents)' },
+  LU0996179346: { ter: 0.25, source: 'Amundi, web oficial del fons consultat 15/12/2026 (costos de gestió i altres costos administratius o de funcionament)' },
+};
+
+export const officialTer = (isin: string): OfficialTer | undefined => OFFICIAL_TER[isin.trim().toUpperCase()];
