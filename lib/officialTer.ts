@@ -1,6 +1,6 @@
 // lib/officialTer.ts — despeses corrents (TER/OCF) oficials per fons.
 // Cada xifra ve del KID (documento de datos fundamentales) o de la web/fitxa oficial
-// de la gestora, amb la data de consulta. Per als KID PRIIPs és la línia «Comisiones
+// de la gestora, amb la data de consulta (6 fons, de Morningstar: ho diu la font). Per als KID PRIIPs és la línia «Comisiones
 // de gestión y otros costes administrativos o de funcionamiento» (sense costos
 // d'operació). Si un fons no hi és, la fitxa mostra «Pendent»: no s'inventa cap xifra.
 
@@ -64,6 +64,13 @@ export const OFFICIAL_TER: Record<string, OfficialTer> = {
   LU0996179346: { ter: 0.25, source: 'Amundi, web oficial del fons consultat 15/12/2026 (costos de gestió i altres costos administratius o de funcionament)' },
   LU1694789709: { ter: 0.91, source: "DNCA, KID oficial (vàlid des del 16/04/2026) consultat 15/12/2026 (costos corrents; a part hi ha comissió d'èxit)" },
   LU0625737910: { ter: 0.68, source: 'Pictet AM, KID oficial (16/10/2026) consultat 15/12/2026 (costos corrents)' },
+  // No és document de la gestora: font Morningstar, acceptada per l'Aitor el 15/12/2026.
+  IE00B3VXGD32: { ter: 1.6, source: "Morningstar (despeses corrents) consultat 15/12/2026; la web de la gestora no era accessible; a part hi ha comissió d'èxit" },
+  IE00BM95B621: { ter: 1.58, source: "Morningstar (despeses corrents) consultat 15/12/2026; la web de la gestora no era accessible" },
+  IE00BF0GL436: { ter: 0.87, source: "Morningstar (despeses corrents) consultat 15/12/2026; la web de la gestora no era accessible" },
+  IE00B8H6X308: { ter: 0.83, source: "Morningstar (despeses corrents) consultat 15/12/2026; la web de la gestora no era accessible" },
+  LU2305834041: { ter: 1.83, source: "Morningstar (despeses corrents) consultat 15/12/2026; la web de la gestora no era accessible" },
+  LU1775950980: { ter: 1.11, source: "Morningstar (despeses corrents) consultat 15/12/2026; la web de la gestora no era accessible" },
 };
 
 export const officialTer = (isin: string): OfficialTer | undefined => OFFICIAL_TER[isin.trim().toUpperCase()];
