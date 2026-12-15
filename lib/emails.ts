@@ -7,6 +7,7 @@
 // Si no n'hi ha cap, no s'envia res i es retorna NO_KEY_ERROR (queda a l'audit log).
 import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
+import { alMonth, deMonth } from './monthlyDigest';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@factorotc.com';
 
@@ -298,5 +299,70 @@ export async function sendFeedbackToAdmin(f: {
     ${para('El que no entén o milloraria', f.confusing)}
     ${f.page ? `<p style="margin:16px 0 0;color:#7a8681;font-size:12px;">Ho ha enviat des de ${esc(f.page)}</p>` : ''}
     <a href="${appUrl()}/admin" style="display:inline-block;margin:24px 0 0;padding:10px 24px;background:#1e4d3f;border:1px solid #1e4d3f;color:#ffffff;font-weight:600;border-radius:10px;text-decoration:none;">Veure totes les opinions</a>`;
+  return deliver(ADMIN_EMAIL, subject, base(subject, body));
+}
+
+// ── Correu mensual automàtic al client (lib/monthlyDigest.ts) ─────────────────
+
+const eurFmt = (n: number, sign = false) => {
+  const s = Math.abs(n).toLocaleString('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  return sign ? (n > 0 ? `+${s}` : n < 0 ? `−${s}` : s) : (n < 0 ? `−${s}` : s);
+};
+const pctFmt = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
+const dateFmt = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('ca-ES', { timeZone: 'UTC', day: 'numeric', month: 'numeric', year: 'numeric' });
+
+export interface MonthlyDigestEmail {
+  month: string; monthLabel: string; date: string; value: number; flow: number; gain: number;
+  monthReturn: number | null; invested: number; totalGain: number; totalReturn: number | null;
+}
+
+/** Assumpte i HTML del correu mensual (també per a la vista prèvia de l'admin). */
+export function monthlyDigestEmail(name: string, d: MonthlyDigestEmail, username?: string): { subject: string; html: string } {
+  const subject = `Com ha anat la teva cartera ${alMonth(d.month)}`;
+  const first = esc(name.split(' ')[0] || name);
+  const color = (n: number) => (n > 0 ? '#1e7a4f' : n < 0 ? '#b3402e' : '#33403b');
+  const line = (label: string, value: string, c = '#1f2a26', note = '') => `<tr>
+      <td style="padding:10px 0;border-bottom:1px solid #eef1ef;color:#5f6b66;font-size:14px;">${label}${note ? `<br><span style="font-size:12px;color:#7a8681;">${note}</span>` : ''}</td>
+      <td style="padding:10px 0;border-bottom:1px solid #eef1ef;text-align:right;font-weight:600;color:${c};white-space:nowrap;">${value}</td></tr>`;
+  const flowLabel = d.flow >= 0 ? 'Diners que hi has posat aquest mes' : 'Diners que n\'has tret aquest mes';
+  const rows = [
+    line(`Valor a ${dateFmt(d.date)}`, eurFmt(d.value)),
+    Math.abs(d.flow) >= 0.01 ? line(flowLabel, eurFmt(Math.abs(d.flow))) : line('Diners que hi has posat aquest mes', '0,00 €'),
+    line('Guany o pèrdua del mes', `${eurFmt(d.gain, true)}${d.monthReturn !== null ? ` (${pctFmt(d.monthReturn)})` : ''}`, color(d.gain),
+      'Només el que han fet els mercats: no compta els diners que hi has posat.'),
+    line('Guany o pèrdua des del principi', `${eurFmt(d.totalGain, true)}${d.totalReturn !== null ? ` (${pctFmt(d.totalReturn)})` : ''}`, color(d.totalGain),
+      `Sobre ${eurFmt(d.invested)} que hi has posat en total.`),
+  ].join('');
+  const calm = d.gain < 0
+    ? p_('Un mes en negatiu és normal quan s\'inverteix: el que compta és el termini que vas triar, no un mes sol.')
+    : '';
+  const body = `${h2(`Hola, ${first}`)}
+    ${p_(`Així ha anat la teva cartera el mes ${deMonth(d.month)} del ${d.month.slice(0, 4)}:`)}
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 16px;">${rows}</table>
+    ${calm}
+    ${button(portalLink('/client/patrimoni', username), 'Veure el meu patrimoni')}
+    ${accessHint(username)}
+    ${small('Calculat amb els valors liquidatius oficials dels teus fons. És informació sobre la teva cartera, no una recomanació de comprar o vendre res. Si tens cap pregunta, respon a aquest correu.')}`;
+  return { subject, html: base(subject, body) };
+}
+
+export async function sendMonthlyDigest(to: string, name: string, d: MonthlyDigestEmail, username?: string): Promise<EmailResult> {
+  const { subject, html } = monthlyDigestEmail(name, d, username);
+  return deliver(to, subject, html);
+}
+
+/** Prova de l'admin: el correu d'un client, però enviat a l'admin. */
+export async function sendMonthlyDigestTestToAdmin(clientName: string, d: MonthlyDigestEmail, username?: string): Promise<EmailResult> {
+  const { subject, html } = monthlyDigestEmail(clientName, d, username);
+  return deliver(ADMIN_EMAIL, `[PROVA · ${clientName}] ${subject}`, html);
+}
+
+/** Resum a l'admin del que s'ha enviat aquest mes. */
+export async function sendMonthlyDigestSummaryToAdmin(month: string, sent: string[], failed: { name: string; error: string }[]): Promise<EmailResult> {
+  const subject = `Correu mensual als clients (${month}): ${sent.length} enviat${sent.length === 1 ? '' : 's'}${failed.length ? `, ${failed.length} amb error` : ''}`;
+  const body = `${h2(subject)}
+    ${sent.length ? p_(`Enviat a: ${sent.map(esc).join(', ')}.`) : ''}
+    ${failed.length ? `<ul style="margin:0 0 12px;padding-left:20px;font-size:14px;">${failed.map(f => `<li>${esc(f.name)}: ${esc(f.error)}</li>`).join('')}</ul>` : ''}
+    ${small('Per apagar aquest correu: MONTHLY_CLIENT_EMAIL=off a Vercel.')}`;
   return deliver(ADMIN_EMAIL, subject, base(subject, body));
 }

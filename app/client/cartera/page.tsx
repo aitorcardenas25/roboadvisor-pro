@@ -1,6 +1,8 @@
 'use client';
 
 import ClientNav from '@/components/client/ClientNav';
+import ReturnsExplainer from '@/components/client/ReturnsExplainer';
+import type { TransferOrigin } from '@/lib/transferOrigin';
 import { useState, useEffect, useMemo, memo } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -244,11 +246,13 @@ const HeroSection = memo(function HeroSection({
                 {fPct(metrics.pnlPct)}
               </div>
               <div className="text-xs mt-1" style={{ color: col, opacity: 0.7 }}>
-                {isPos ? '+' : ''}{fEur(metrics.pnlEur)}{' '}des de l&apos;entrada
+                {isPos ? '+' : ''}{fEur(metrics.pnlEur)} sobre el que hi has posat
               </div>
             </div>
           )}
         </div>
+
+        {metrics.pnlEur !== 0 && <ReturnsExplainer className="-mt-2 mb-4" />}
 
         {/* KPI tiles */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -662,9 +666,32 @@ function LiveBadge({ live }: { live: LiveInfo }) {
 
 const isStockCategory = (c: string) => /^acci/i.test(c.trim());
 
+/** Posició que ve d'un traspàs: d'on venen els diners i el guany comptant el d'abans. */
+function TransferNote({ origin }: { origin: TransferOrigin }) {
+  const since = origin.gainSinceOrigin;
+  const pct = origin.gainSinceOriginPct;
+  return (
+    <div className="mb-3 rounded-lg border border-line bg-subtle/60 px-3 py-2.5 text-xs text-ink-soft leading-relaxed">
+      <p>
+        {origin.whole ? 'Prové' : 'Una part prové'} d&apos;un traspàs del {fDate(origin.date)}{origin.from.length ? <> (des de {origin.from.join(', ')})</> : null}.
+        {' '}{origin.whole
+          ? <>El guany d&apos;aquí dalt compta només des del traspàs: el que havies guanyat abans no s&apos;ha perdut.</>
+          : <>El guany d&apos;aquí dalt es calcula amb el preu mitjà de compra; el que havies guanyat abans del traspàs no s&apos;ha perdut.</>}
+      </p>
+      {since !== null && (
+        <p className="mt-1">
+          Comptant també el que havies guanyat abans amb aquests diners:{' '}
+          <strong className={since >= 0 ? 'text-positive' : 'text-negative'}>{since >= 0 ? '+' : ''}{fEur(since)}{pct !== null ? ` (${fPct(pct)})` : ''}</strong>.
+        </p>
+      )}
+      <p className="mt-1 text-ink-muted">Un traspàs entre fons no paga impostos: Hisenda compta el preu de compra original.</p>
+    </div>
+  );
+}
+
 const HoldingCard = memo(function HoldingCard({
-  h, idx, total,
-}: { h: ClientHolding; idx: number; total: number }) {
+  h, idx, total, origin,
+}: { h: ClientHolding; idx: number; total: number; origin?: TransferOrigin }) {
   const val    = h.currentPrice * h.quantity;
   const cost   = h.avgEntryPrice * h.quantity;
   const pnl    = val - cost;
@@ -710,14 +737,16 @@ const HoldingCard = memo(function HoldingCard({
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-        <StCell label="P&L"            value={fEur(pnl)}              pnl={pnlPos ? 'pos' : 'neg'} />
+        <StCell label={origin?.whole ? 'Guany des del traspàs' : 'Guany o pèrdua'} value={fEur(pnl)} pnl={pnlPos ? 'pos' : 'neg'} />
         <StCell label="Preu actual"    value={fEur(h.currentPrice)}   />
-        <StCell label="Preu entrada"   value={fEur(h.avgEntryPrice)}  />
+        <StCell label={origin?.whole ? 'Preu el dia del traspàs' : 'Preu mitjà de compra'} value={fEur(h.avgEntryPrice)} />
         <StCell
           label="Participacions"
           value={h.quantity.toLocaleString('ca-ES', { maximumFractionDigits: 6 })}
         />
       </div>
+
+      {origin && <TransferNote origin={origin} />}
 
       {/* Weight bar */}
       <div>
@@ -942,7 +971,7 @@ function EmptyPortfolio({ name }: { name: string }) {
       <main className="max-w-md mx-auto px-4 py-16 text-center">
         <h1 className="text-ink font-bold text-xl mb-2">Encara no hi ha cap inversió</h1>
         <p className="text-ink-muted text-sm leading-relaxed mb-6">
-          Quan compris els fons de la teva proposta i es registri a l'app, aquí veuràs quant val la teva cartera i com evoluciona.
+          Quan compris els fons de la teva proposta i es registri a l&apos;app, aquí veuràs quant val la teva cartera i com evoluciona.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <a href="/client/informe-inicial"
@@ -979,14 +1008,22 @@ export default function ClientCarteraPage() {
   const [drawdowns, setDrawdowns] = useState<{ items: FundDD[]; profile: string | null }>({ items: [], profile: null });
   const [newProposal, setNewProposal] = useState<PendingProposal | null>(null);
   const [live, setLive]           = useState<LiveInfo | null>(null);
+  const [transfers, setTransfers] = useState<Record<string, TransferOrigin>>({});
+
+  // Enllaços directes a una pestanya (?tab=informes, des de "Des de la teva última visita")
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && (['overview', 'posicions', 'moviments', 'informes', 'fiscal', 'notes'] as string[]).includes(t)) setTab(t as Tab);
+  }, []);
 
   useEffect(() => {
     if (status === 'unauthenticated') { router.push('/login'); return; }
     if (status === 'authenticated') {
       fetch('/api/client/portfolio')
         .then(r => r.json())
-        .then((d: { portfolio: ClientPortfolio | null; valuation?: Valuation | null; history?: Record<string, MixHistory | null> | null; proposalHistory?: ProposalMix | null; drawdowns?: FundDD[]; profile?: string | null; live?: LiveInfo | null }) => {
+        .then((d: { portfolio: ClientPortfolio | null; valuation?: Valuation | null; history?: Record<string, MixHistory | null> | null; proposalHistory?: ProposalMix | null; drawdowns?: FundDD[]; profile?: string | null; live?: LiveInfo | null; transfers?: Record<string, TransferOrigin> }) => {
           setPortfolio(d.portfolio ?? null);
+          setTransfers(d.transfers ?? {});
           setLive(d.live ?? null);
           setValuation(d.valuation ?? null);
           setHistory(d.history ?? null);
@@ -1176,7 +1213,7 @@ export default function ClientCarteraPage() {
             ) : (
               <>
                 {activeHoldings.map((h, i) => (
-                  <HoldingCard key={h.id} h={h} idx={i} total={metrics.currentValue} />
+                  <HoldingCard key={h.id} h={h} idx={i} total={metrics.currentValue} origin={transfers[h.id]} />
                 ))}
 
                 {pendingHoldings.length > 0 && (

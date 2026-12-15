@@ -34,6 +34,7 @@ export type AuditAction =
   | 'auth.2fa_disabled'
   | 'email.report_ready'
   | 'email.monthly_report'
+  | 'email.monthly_digest'
   | 'client.expense_added'
   | 'client.expense_removed'
   | 'client.wealth_updated'

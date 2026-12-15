@@ -184,6 +184,8 @@ export interface InvestmentReturn {
   /** Guany en € = valor − diners posats */
   /** null si la cartera no es pot valorar sencera (posicions pendents sense sèrie oficial) */
   gainEur:          number | null;
+  /** Guany sobre el que s'hi ha posat: (valor − aportat) / aportat, % */
+  simplePct?:       number | null;
   /** Rendibilitat real: Modified Dietz encadenat mes a mes (time-weighted), % */
   twrPct:           number | null;
   /** La mateixa, anualitzada (només si fa més d'un any), % */
@@ -230,6 +232,7 @@ export function investmentReturn(valuation: Valuation | null | undefined, simple
   const base = {
     value: round2(simple.value), netContributed: round2(simple.netContributed),
     gainEur: round2(simple.value - simple.netContributed),
+    simplePct: simple.netContributed > 0 ? round2((simple.value / simple.netContributed - 1) * 100) : null,
     missing: valuation?.missing ?? [],
   };
   const pts = valuation?.points ?? [];

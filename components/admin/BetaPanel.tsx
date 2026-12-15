@@ -3,6 +3,7 @@
 // Ús de la beta: quants dies entra cada client per setmana. Per a la decisió del mes 3.
 import { useEffect, useState } from 'react';
 import type { UsageSummary } from '@/lib/betaActivity';
+import MonthlyDigestCard from './MonthlyDigestCard';
 
 const card = 'bg-surface border border-line rounded-lg p-5';
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ca-ES', { day: '2-digit', month: '2-digit' }) : '—');
@@ -68,6 +69,8 @@ export default function BetaPanel() {
           <div key={l} className={card}><p className="text-ink-muted text-xs">{l}</p><p className="text-ink text-lg font-bold mt-1">{v}</p></div>
         ))}
       </div>
+
+      <MonthlyDigestCard />
 
       {total > 0 && (
         <div className={`${card} overflow-x-auto`}>

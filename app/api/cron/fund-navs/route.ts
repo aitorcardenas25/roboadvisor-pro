@@ -11,6 +11,7 @@ import { ranRecently, runNavAutoUpdate } from '@/lib/navAutoUpdate';
 import { alertNavFailure, alertNavProblems } from '@/lib/opsAlerts';
 import { logAuditEvent } from '@/lib/auditLog';
 import { runRecurringContributions } from '@/lib/recurringContributions';
+import { runMonthlyDigests } from '@/lib/monthlyDigestRunner';
 
 export const maxDuration = 300;
 
@@ -43,7 +44,21 @@ export async function GET(req: NextRequest) {
     } catch (err) {
       console.error('[cron/fund-navs] aportacions periòdiques:', err instanceof Error ? err.message : err);
     }
-    return NextResponse.json({ ok: true, counts: summary.counts, holdingsUpdated: summary.holdingsUpdated, recurring });
+    // Correu mensual als clients (dies 5-15, un cop per client i mes). Va després
+    // dels preus perquè necessita el VL de final de mes. Un error aquí no fa fallar res.
+    let digest: { month: string; sent: number; pending: number; failed: number; skipped?: string } | null = null;
+    try {
+      const d = await runMonthlyDigests('cron');
+      digest = {
+        month: d.month, skipped: d.skipped,
+        sent: d.results.filter(r => r.status === 'enviat').length,
+        pending: d.results.filter(r => r.status === 'falten-preus').length,
+        failed: d.results.filter(r => r.status === 'error').length,
+      };
+    } catch (err) {
+      console.error('[cron/fund-navs] correu mensual:', err instanceof Error ? err.message : err);
+    }
+    return NextResponse.json({ ok: true, counts: summary.counts, holdingsUpdated: summary.holdingsUpdated, recurring, digest });
   } catch (err) {
     console.error('[cron/fund-navs]', err instanceof Error ? err.message : err);
     await alertNavFailure(err instanceof Error ? err.message : String(err));

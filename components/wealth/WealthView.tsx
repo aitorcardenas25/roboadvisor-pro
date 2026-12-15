@@ -3,6 +3,7 @@
 // Patrimoni consolidat: tot el que té el client en una sola pantalla.
 // Tot el càlcul és al servidor (lib/wealth.ts); aquí només es mostra i s'edita.
 // El fa servir el portal del client i la fitxa del client de l'admin.
+import ReturnsExplainer from '@/components/client/ReturnsExplainer';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ASSET_KINDS, DEBT_KINDS, isDebtKind, isUnitKind,
@@ -230,10 +231,14 @@ function ReturnBlock({ r, isAdmin }: { r: NonNullable<ConsolidatedWealth['invest
         <Row label={r.method === 'navs' ? 'Valor (a data de preus oficials)' : 'Valor actual'} value={eur(r.value)} />
         <Row label={isAdmin ? 'Aportat net' : 'Diners que hi has posat'} value={eur(r.netContributed)} />
         <Row label={isAdmin ? 'Guany / pèrdua' : 'Has guanyat'} value={r.gainEur === null ? 'N/D' : `${r.gainEur > 0 ? '+' : ''}${eur(r.gainEur)}`} color={col(r.gainEur)} />
+        {r.method === 'navs' && r.simplePct != null && (
+          <Row label={isAdmin ? 'Guany / aportat net' : 'Guany sobre el que hi has posat'} value={pct(r.simplePct)} color={col(r.simplePct)} />
+        )}
         {r.annualPct !== null && <Row label="Anualitzada" value={pct(r.annualPct)} color={col(r.annualPct)} />}
         {r.ytdPct !== null && <Row label="Aquest any" value={pct(r.ytdPct)} color={col(r.ytdPct)} />}
       </dl>
       {r.priceDate && <p className="text-ink-muted text-[11px] mt-3">Preus oficials a {fDate(r.priceDate)}.</p>}
+      {!isAdmin && r.method === 'navs' && <ReturnsExplainer className="mt-3" />}
       {isAdmin && r.method === 'navs' && (
         <p className="text-ink-muted text-[11px] mt-1">Modified Dietz mensual encadenat (time-weighted).</p>
       )}

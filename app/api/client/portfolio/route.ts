@@ -11,6 +11,7 @@ import { getClientTarget, consentRequiredResponse } from '@/lib/clientTarget';
 import { getProposals, type ClientProposal } from '@/lib/proposals';
 import { personalProposalsEnabled } from '@/lib/featureFlags';
 import { withLivePrices, liveSummary, type LiveQuote } from '@/lib/liveQuotes';
+import { transferOrigins, type TransferOrigin } from '@/lib/transferOrigin';
 
 interface MixResult {
   history: Record<string, MixHistory | null> | null;
@@ -104,6 +105,12 @@ export async function GET(req: Request) {
   }
   // Perfil de l'última proposta enviada: als conservadors la secció surt oberta
   const profile: string | null = drawdowns.length ? proposal?.profile ?? null : null;
+  // Posicions que vénen d'un traspàs: d'on venen i el cost d'origen (el guany no "torna a 0")
+  let transfers: Record<string, TransferOrigin> = {};
+  if (portfolio) {
+    try { transfers = transferOrigins(portfolio); }
+    catch (err) { console.error('[client/portfolio] traspassos:', err instanceof Error ? err.message : err); }
+  }
   // Never expose other clients' data: server ensures we always query by session userId
-  return NextResponse.json({ portfolio: portfolio ?? null, valuation, history, proposalHistory, drawdowns, profile, live: liveSummary(live) });
+  return NextResponse.json({ portfolio: portfolio ?? null, valuation, history, proposalHistory, drawdowns, profile, live: liveSummary(live), transfers });
 }
