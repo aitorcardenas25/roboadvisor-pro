@@ -2,12 +2,13 @@
 // Envia (o prova) el correu mensual de cada client. Vegeu lib/monthlyDigest.ts.
 import { getAllUsers } from './users';
 import { getPortfolioByClientId } from './clientPortfolios';
-import { loadValuation } from './portfolioExcel';
+import { loadPortfolioNavs } from './portfolioExcel';
+import { valuationSeries } from './portfolioValuation';
 import { getConsent } from './betaConsent';
 import { getAuditLog, logAuditEventAndWait } from './auditLog';
 import { madridDay } from './betaActivity';
 import {
-  buildMonthlyDigest, previousMonth, digestKey, inDigestWindow, monthlyDigestEnabled, type MonthlyDigest,
+  buildMonthlyDigest, monthEndPricesReady, previousMonth, digestKey, inDigestWindow, monthlyDigestEnabled, type MonthlyDigest,
 } from './monthlyDigest';
 import { sendMonthlyDigest, sendMonthlyDigestTestToAdmin, sendMonthlyDigestSummaryToAdmin } from './emails';
 
@@ -55,8 +56,10 @@ export async function runMonthlyDigests(mode: DigestMode, now = new Date()): Pro
       if (!portfolio?.holdings.length) continue;               // sense cartera: res a explicar
       if (mode === 'cron' && already.has(key)) { results.push({ userId: u.id, name: u.name, status: 'ja-enviat' }); continue; }
       if (mode === 'cron' && !(await getConsent(u.id))) { results.push({ userId: u.id, name: u.name, status: 'sense-consentiment' }); continue; }
-      const valuation = await loadValuation(portfolio);
-      const digest = buildMonthlyDigest(valuation?.points ?? [], month);
+      const navs = await loadPortfolioNavs(portfolio);
+      const digest = monthEndPricesReady(portfolio.holdings, portfolio.transactions, navs, month)
+        ? buildMonthlyDigest(valuationSeries(portfolio.holdings, portfolio.transactions, navs).points, month)
+        : null;
       if (!digest) { results.push({ userId: u.id, name: u.name, status: 'falten-preus' }); continue; }
       if (mode === 'preview') { results.push({ userId: u.id, name: u.name, status: 'vista-previa', digest }); continue; }
 

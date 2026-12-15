@@ -231,8 +231,8 @@ function ReturnBlock({ r, isAdmin }: { r: NonNullable<ConsolidatedWealth['invest
         <Row label={r.method === 'navs' ? 'Valor (a data de preus oficials)' : 'Valor actual'} value={eur(r.value)} />
         <Row label={isAdmin ? 'Aportat net' : 'Diners que hi has posat'} value={eur(r.netContributed)} />
         <Row label={isAdmin ? 'Guany / pèrdua' : 'Has guanyat'} value={r.gainEur === null ? 'N/D' : `${r.gainEur > 0 ? '+' : ''}${eur(r.gainEur)}`} color={col(r.gainEur)} />
-        {r.method === 'navs' && r.netContributed > 0 && (
-          <Row label={isAdmin ? 'Guany / aportat net' : 'Guany sobre el que hi has posat'} value={pct((r.value / r.netContributed - 1) * 100)} color={col(r.value - r.netContributed)} />
+        {r.method === 'navs' && r.simplePct != null && (
+          <Row label={isAdmin ? 'Guany / aportat net' : 'Guany sobre el que hi has posat'} value={pct(r.simplePct)} color={col(r.simplePct)} />
         )}
         {r.annualPct !== null && <Row label="Anualitzada" value={pct(r.annualPct)} color={col(r.annualPct)} />}
         {r.ytdPct !== null && <Row label="Aquest any" value={pct(r.ytdPct)} color={col(r.ytdPct)} />}

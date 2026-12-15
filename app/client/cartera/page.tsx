@@ -667,9 +667,9 @@ function LiveBadge({ live }: { live: LiveInfo }) {
 const isStockCategory = (c: string) => /^acci/i.test(c.trim());
 
 /** Posició que ve d'un traspàs: d'on venen els diners i el guany comptant el d'abans. */
-function TransferNote({ origin, value }: { origin: TransferOrigin; value: number }) {
-  const since = origin.inheritedCost !== null ? value - origin.inheritedCost : null;
-  const pct = since !== null && origin.inheritedCost! > 0 ? (since / origin.inheritedCost!) * 100 : null;
+function TransferNote({ origin }: { origin: TransferOrigin }) {
+  const since = origin.gainSinceOrigin;
+  const pct = origin.gainSinceOriginPct;
   return (
     <div className="mb-3 rounded-lg border border-line bg-subtle/60 px-3 py-2.5 text-xs text-ink-soft leading-relaxed">
       <p>
@@ -744,7 +744,7 @@ const HoldingCard = memo(function HoldingCard({
         />
       </div>
 
-      {origin && <TransferNote origin={origin} value={val} />}
+      {origin && <TransferNote origin={origin} />}
 
       {/* Weight bar */}
       <div>

@@ -15,7 +15,12 @@ export interface TransferOrigin {
   from:          string[];      // noms dels fons d'on venien els diners
   /** Cost d'origen de les participacions que queden (heretat); null si no quadra */
   inheritedCost: number | null;
+  /** Valor actual − cost heretat (guany comptant el d'abans del traspàs) i en % */
+  gainSinceOrigin:    number | null;
+  gainSinceOriginPct: number | null;
 }
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function transferOrigins(p: Pick<ClientPortfolio, 'holdings' | 'transactions'>): Record<string, TransferOrigin> {
   const out: Record<string, TransferOrigin> = {};
@@ -39,7 +44,12 @@ export function transferOrigins(p: Pick<ClientPortfolio, 'holdings' | 'transacti
     const qty = lots.reduce((s, l) => s + l.quantity, 0);
     const cost = lots.reduce((s, l) => s + l.cost, 0);
     const ok = lots.length > 0 && Math.abs(qty - h.quantity) <= Math.max(1e-6, h.quantity * 0.001);
-    out[h.id] = { date, from, inheritedCost: ok ? Math.round(cost * 100) / 100 : null };
+    const inheritedCost = ok ? r2(cost) : null;
+    const gain = inheritedCost !== null ? r2(h.quantity * h.currentPrice - inheritedCost) : null;
+    out[h.id] = {
+      date, from, inheritedCost, gainSinceOrigin: gain,
+      gainSinceOriginPct: gain !== null && inheritedCost! > 0 ? r2(gain / inheritedCost! * 100) : null,
+    };
   }
   return out;
 }

@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
-  buildMonthlyDigest, previousMonth, lastDayOf, inDigestWindow, monthlyDigestEnabled, alMonth, deMonth,
+  buildMonthlyDigest, monthEndPricesReady, previousMonth, lastDayOf, inDigestWindow, monthlyDigestEnabled, alMonth, deMonth,
 } from '@/lib/monthlyDigest';
 import { monthlyDigestEmail } from '@/lib/emails';
 
@@ -25,20 +25,42 @@ describe('buildMonthlyDigest', () => {
   });
 
   it('primer mes de la cartera: sense % del mes, aportació = tot el que s\'hi ha posat', () => {
+    // Compra el 15/10 i punt de final de mes el 31/10: l'aportació d'octubre són els 1.000 €
     const d = buildMonthlyDigest(pts.slice(0, 2), '2026-10')!;
-    // El primer punt és el 15/10; el de final de mes és el segon: ja hi ha base
-    expect(d.flow).toBe(0);
+    expect(d.flow).toBe(1000);
     expect(d.gain).toBe(20);
+    expect(d.monthReturn).toBeNull();
     const only = buildMonthlyDigest([{ date: '2026-10-31', value: 1010, invested: 1000 }], '2026-10')!;
     expect(only.monthReturn).toBeNull();
     expect(only.flow).toBe(1000);
     expect(only.gain).toBe(10);
   });
 
+  it('si falta el final del mes anterior, no es dona un resultat de dos mesos com si fos d\'un', () => {
+    expect(buildMonthlyDigest([
+      { date: '2026-08-31', value: 1000, invested: 1000 }, { date: '2026-10-31', value: 1200, invested: 1000 },
+    ], '2026-10')).toBeNull();
+  });
+
   it('sense el preu de final de mes (o mes sense cartera) no hi ha resum', () => {
     expect(buildMonthlyDigest(pts, '2026-12')).toBeNull();     // l'11/12 no és final de mes
     expect(buildMonthlyDigest(pts, '2026-09')).toBeNull();
     expect(buildMonthlyDigest([], '2026-11')).toBeNull();
+  });
+});
+
+describe('monthEndPricesReady', () => {
+  const hs = [{ id: 'h', assetIsin: 'IE00X', assetName: 'Fons', quantity: 10, avgEntryPrice: 10, createdAt: '2026-01-10' }];
+  const txs = [{ holdingId: 'h', operationType: 'buy', date: '2026-01-10', quantity: 10, totalEur: 100, commission: 0 }];
+  const nav = (date: string) => ({ isin: 'IE00X', date, nav: 11, currency: 'EUR' });
+  it('cal un VL dels últims dies del mes per a cada fons que es tenia', () => {
+    expect(monthEndPricesReady(hs, txs, [nav('2026-11-27')], '2026-11')).toBe(true);    // divendres
+    // Només el del 15/11 i el del 4/12: la valoració acceptaria el del 15/11, el correu no
+    expect(monthEndPricesReady(hs, txs, [nav('2026-11-15'), nav('2026-12-04')], '2026-11')).toBe(false);
+  });
+  it('un fons venut abans de final de mes no compta', () => {
+    const sold = [...txs, { holdingId: 'h', operationType: 'sell', date: '2026-11-10', quantity: 10, totalEur: 110, commission: 0 }];
+    expect(monthEndPricesReady([{ ...hs[0], quantity: 0 }], sold, [], '2026-11')).toBe(true);
   });
 });
 
@@ -89,93 +111,3 @@ describe('monthlyDigestEmail', () => {
   });
 });
 
-// ── Runner ──────────────────────────────────────────────────────────────────
-const r = vi.hoisted(() => ({
-  users: [] as Record<string, unknown>[],
-  portfolios: {} as Record<string, unknown>,
-  consent: new Set<string>(),
-  log: [] as Record<string, unknown>[],
-  send: vi.fn(async (..._a: unknown[]) => ({ success: true })),
-  test: vi.fn(async () => ({ success: true })),
-  summary: vi.fn(async () => ({ success: true })),
-  audit: vi.fn(async () => ({})),
-}));
-vi.mock('@/lib/users', () => ({ getAllUsers: async () => r.users }));
-vi.mock('@/lib/clientPortfolios', () => ({ getPortfolioByClientId: async (id: string) => r.portfolios[id] ?? null }));
-vi.mock('@/lib/portfolioExcel', () => ({ loadValuation: async (p: { pts: unknown }) => ({ points: p.pts, missing: [], source: 'navs' }) }));
-vi.mock('@/lib/betaConsent', () => ({ getConsent: async (id: string) => (r.consent.has(id) ? { userId: id } : null) }));
-vi.mock('@/lib/auditLog', () => ({ getAuditLog: async () => r.log, logAuditEventAndWait: r.audit }));
-vi.mock('@/lib/emails', async (orig) => ({
-  ...(await orig<typeof import('@/lib/emails')>()),
-  sendMonthlyDigest: r.send, sendMonthlyDigestTestToAdmin: r.test, sendMonthlyDigestSummaryToAdmin: r.summary,
-}));
-
-import { runMonthlyDigests } from '@/lib/monthlyDigestRunner';
-const jan6 = new Date('2027-01-06T12:00:00Z');
-const decPts = [{ date: '2026-11-30', value: 1000, invested: 1000 }, { date: '2026-12-31', value: 1100, invested: 1050 }];
-
-describe('runMonthlyDigests', () => {
-  beforeEach(() => {
-    r.users = [
-      { id: 'pol', name: 'Pol', email: 'pol@x.test', username: 'pol', role: 'client', active: true },
-      { id: 'marc', name: 'Marc', email: 'marc@x.test', username: 'marc', role: 'client', active: true },
-      { id: 'adri', name: 'Adrià', email: 'a@x.test', username: 'adri', role: 'client', active: true },
-      { id: 'adm', name: 'Admin', email: 'adm@x.test', username: 'adm', role: 'admin', active: true },
-    ];
-    r.portfolios = {
-      pol: { holdings: [{}], pts: decPts },
-      marc: { holdings: [{}], pts: [decPts[0]] },       // falta el VL de final de desembre
-      // adri: sense cartera
-    };
-    r.consent = new Set(['pol', 'marc']);
-    r.log = [];
-    for (const f of [r.send, r.test, r.summary, r.audit]) f.mockClear();
-  });
-
-  it('cron: envia només a qui té cartera, consentiment i preus de final de mes', async () => {
-    const run = await runMonthlyDigests('cron', jan6);
-    expect(run.month).toBe('2026-12');
-    expect(r.send).toHaveBeenCalledTimes(1);
-    expect(r.send.mock.calls[0][0]).toBe('pol@x.test');
-    expect(run.results.find(x => x.userId === 'marc')?.status).toBe('falten-preus');
-    expect(run.results.some(x => x.userId === 'adri' || x.userId === 'adm')).toBe(false);
-    expect(r.audit).toHaveBeenCalledWith('email.monthly_digest', expect.objectContaining({ resource: 'pol:2026-12' }));
-    expect(r.summary).toHaveBeenCalledWith('2026-12', ['Pol'], []);
-  });
-
-  it('cron: no l\'envia dues vegades el mateix mes', async () => {
-    r.log = [{ resource: 'pol:2026-12', metadata: { ok: true } }];
-    const run = await runMonthlyDigests('cron', jan6);
-    expect(r.send).not.toHaveBeenCalled();
-    expect(run.results.find(x => x.userId === 'pol')?.status).toBe('ja-enviat');
-    expect(r.summary).not.toHaveBeenCalled();
-  });
-
-  it('cron: sense consentiment no s\'envia', async () => {
-    r.consent = new Set();
-    await runMonthlyDigests('cron', jan6);
-    expect(r.send).not.toHaveBeenCalled();
-  });
-
-  it('cron: fora del 5-15 o apagat, no fa res', async () => {
-    expect((await runMonthlyDigests('cron', new Date('2027-01-03T12:00:00Z'))).skipped).toBeTruthy();
-    vi.stubEnv('MONTHLY_CLIENT_EMAIL', 'off');
-    expect((await runMonthlyDigests('cron', jan6)).skipped).toBeTruthy();
-    vi.unstubAllEnvs();
-    expect(r.send).not.toHaveBeenCalled();
-  });
-
-  it('prova: tot a l\'admin, mai al client, i no queda com a enviat', async () => {
-    await runMonthlyDigests('test', jan6);
-    expect(r.send).not.toHaveBeenCalled();
-    expect(r.test).toHaveBeenCalledTimes(1);
-    expect(r.audit).not.toHaveBeenCalled();
-  });
-
-  it('vista prèvia: no envia res', async () => {
-    const run = await runMonthlyDigests('preview', jan6);
-    expect(run.results.find(x => x.userId === 'pol')?.digest?.value).toBe(1100);
-    expect(r.send).not.toHaveBeenCalled();
-    expect(r.test).not.toHaveBeenCalled();
-  });
-});

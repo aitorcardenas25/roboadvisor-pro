@@ -7,7 +7,8 @@
 // ha el valor liquidatiu de final de mes de tots els seus fons (els índexs
 // d'iShares arriben ~2 dies hàbils tard). Si un dia no es pot, es torna a provar
 // l'endemà. Es pot apagar amb MONTHLY_CLIENT_EMAIL=off a Vercel.
-import { aggregatePeriods, type ValuationPoint } from './portfolioValuation';
+import { holdingAt, type ValuationHolding, type ValuationPoint, type ValuationTx } from './portfolioValuation';
+import type { NavPoint } from './navMath';
 
 export interface MonthlyDigest {
   month:        string;          // aaaa-mm
@@ -55,26 +56,46 @@ export function lastDayOf(month: string): string {
 
 /**
  * Resum del mes a partir de la sèrie de valoració amb VL oficials.
- * Retorna null si encara no hi ha el punt de final de mes (falten preus) o si
- * la cartera no existia aquell mes.
+ * Cal el punt de final de mes i, si la cartera ja existia abans, el de final del
+ * mes anterior (si falta, el resultat cobriria més d'un mes: no es dona).
+ * Si la cartera va començar aquest mes, l'aportació del mes és tot el que s'hi ha
+ * posat i no hi ha % del mes. Retorna null si no es pot calcular bé.
  */
 export function buildMonthlyDigest(points: ValuationPoint[], month: string): MonthlyDigest | null {
   const end = lastDayOf(month);
-  const rows = aggregatePeriods(points, 'month');
-  const i = rows.findIndex(r => r.date === end);
-  if (i < 0) return null;
-  const r = rows[i];
-  if (r.value <= 0 && r.invested <= 0) return null;
-  // Primer punt de la sèrie: la cartera va començar aquest mes, no hi ha "mes anterior"
-  const first = i === 0;
-  const flow = first ? r.invested : r.flow;
-  const gain = first ? r.value - r.invested : r.gain;
+  const prevEnd = lastDayOf(previousMonth(`${month}-01`));
+  const e = points.find(p => p.date === end);
+  if (!e || (e.value <= 0 && e.invested <= 0)) return null;
+  const s = points.find(p => p.date === prevEnd);
+  const startedThisMonth = !points.some(p => p.date <= prevEnd);
+  if (!s && !startedThisMonth) return null;
+  const flow = s ? e.invested - s.invested : e.invested;
+  const gain = s ? e.value - s.value - flow : e.value - e.invested;
+  // Modified Dietz (Dietz, 1968): aportacions a mig mes
+  const base = s ? s.value + flow / 2 : 0;
   return {
     month, monthLabel: monthLabel(month), monthName: monthName(month), date: end,
-    value: round2(r.value), flow: round2(flow), gain: round2(gain),
-    monthReturn: first ? null : r.periodReturn,
-    invested: round2(r.invested), totalGain: round2(r.value - r.invested), totalReturn: r.totalReturn,
+    value: round2(e.value), flow: round2(flow), gain: round2(gain),
+    monthReturn: s && base > 0 ? round2(gain / base * 100) : null,
+    invested: round2(e.invested), totalGain: round2(e.value - e.invested),
+    totalReturn: e.invested > 0 ? round2((e.value / e.invested - 1) * 100) : null,
   };
+}
+
+/** Dies màxims entre el final de mes i l'últim VL d'aquell mes (caps de setmana i festius). */
+export const MONTH_END_MAX_GAP_DAYS = 5;
+
+/**
+ * Tots els fons que es tenien a final de mes tenen un VL dels últims dies del mes?
+ * (La valoració accepta preus de fins a 45 dies; per al correu es vol el tancament.)
+ */
+export function monthEndPricesReady(holdings: ValuationHolding[], txs: ValuationTx[], navs: NavPoint[], month: string): boolean {
+  const end = lastDayOf(month);
+  const minDate = new Date(Date.parse(end + 'T00:00:00Z') - MONTH_END_MAX_GAP_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return holdings.filter(h => holdingAt(h, txs, end).quantity > 0).every(h => {
+    const isin = h.assetIsin.toUpperCase();
+    return navs.some(n => n.isin.toUpperCase() === isin && n.date <= end && n.date >= minDate);
+  });
 }
 
 /** El correu està encès? (per defecte sí; MONTHLY_CLIENT_EMAIL=off l'apaga) */
