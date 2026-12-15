@@ -942,7 +942,7 @@ function EmptyPortfolio({ name }: { name: string }) {
       <main className="max-w-md mx-auto px-4 py-16 text-center">
         <h1 className="text-ink font-bold text-xl mb-2">Encara no hi ha cap inversió</h1>
         <p className="text-ink-muted text-sm leading-relaxed mb-6">
-          Quan compris els fons de la teva proposta i es registri a l'app, aquí veuràs quant val la teva cartera i com evoluciona.
+          Quan compris els fons de la teva proposta i es registri a l&apos;app, aquí veuràs quant val la teva cartera i com evoluciona.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <a href="/client/informe-inicial"
@@ -979,6 +979,12 @@ export default function ClientCarteraPage() {
   const [drawdowns, setDrawdowns] = useState<{ items: FundDD[]; profile: string | null }>({ items: [], profile: null });
   const [newProposal, setNewProposal] = useState<PendingProposal | null>(null);
   const [live, setLive]           = useState<LiveInfo | null>(null);
+
+  // Enllaços directes a una pestanya (?tab=informes, des de "Des de la teva última visita")
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && (['overview', 'posicions', 'moviments', 'informes', 'fiscal', 'notes'] as string[]).includes(t)) setTab(t as Tab);
+  }, []);
 
   useEffect(() => {
     if (status === 'unauthenticated') { router.push('/login'); return; }

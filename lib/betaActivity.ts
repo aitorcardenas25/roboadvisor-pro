@@ -161,3 +161,24 @@ export function summarizeUsage(
     clients: out,
   };
 }
+
+/**
+ * Darrera visita del client ABANS d'avui (hora de Madrid): la data de
+ * l'activitat més recent d'un dia anterior. null si és la primera vegada.
+ */
+export async function getLastVisitBefore(userId: string, now = new Date()): Promise<string | null> {
+  const today = madridDay(now);
+  const db = getDb();
+  let rows: { at: string }[];
+  if (!db) {
+    rows = _mem.filter(r => r.userId === userId).map(r => ({ at: r.at })).sort((a, b) => b.at.localeCompare(a.at));
+  } else {
+    // Avui és com a molt 1 dia UTC més enllà de l'inici del dia de Madrid
+    const before = new Date(Date.parse(`${today}T00:00:00Z`) + DAY).toISOString();
+    const { data, error } = await db.from('client_activity').select('at')
+      .eq('user_id', userId).lt('at', before).order('at', { ascending: false }).limit(3000);
+    if (error || !data) return null;
+    rows = data.map(r => ({ at: String(r.at) }));
+  }
+  return rows.find(r => madridDay(new Date(r.at)) < today)?.at ?? null;
+}
