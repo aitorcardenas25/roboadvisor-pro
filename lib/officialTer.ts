@@ -62,6 +62,8 @@ export const OFFICIAL_TER: Record<string, OfficialTer> = {
   ES0164853006: { ter: 2.61, source: 'CaixaBank AM, KID oficial (DFI 31/12/2023, el més recent publicat a caixabank.es) consultat 15/12/2026 (costos corrents)' },
   ES0113693032: { ter: 2.03, source: 'CaixaBank AM, KID oficial (DFI 31/12/2023, el més recent publicat a caixabank.es) consultat 15/12/2026 (costos corrents)' },
   LU0996179346: { ter: 0.25, source: 'Amundi, web oficial del fons consultat 15/12/2026 (costos de gestió i altres costos administratius o de funcionament)' },
+  LU1694789709: { ter: 0.91, source: "DNCA, KID oficial (vàlid des del 16/04/2026) consultat 15/12/2026 (costos corrents; a part hi ha comissió d'èxit)" },
+  LU0625737910: { ter: 0.68, source: 'Pictet AM, KID oficial (16/10/2026) consultat 15/12/2026 (costos corrents)' },
 };
 
 export const officialTer = (isin: string): OfficialTer | undefined => OFFICIAL_TER[isin.trim().toUpperCase()];
