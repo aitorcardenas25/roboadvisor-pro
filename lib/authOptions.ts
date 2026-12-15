@@ -1,11 +1,24 @@
 import { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import { findUserByCredentials, getTotpSecret } from './users';
+import { findUserByCredentials, getTotpSecret, getAccountStatus } from './users';
 import { decryptSecret, verifyTotp, consumeStep } from './totp';
 import { TWO_FACTOR_REQUIRED, TWO_FACTOR_WRONG, TOO_MANY_ATTEMPTS } from './authMessages';
 import { logAuditEvent } from './auditLog';
 import { recordActivity } from './betaActivity';
 import { rateLimit } from './rateLimiter';
+
+// Memòria curta (per instància) perquè no es consulti la BD a cada petició.
+const STATUS_TTL_MS = 60_000;
+const statusCache = new Map<string, { status: 'ok' | 'revoked'; at: number }>();
+
+async function sessionStatus(id: string, role: string): Promise<'ok' | 'revoked' | 'unknown'> {
+  const key = `${id}:${role}`;
+  const hit = statusCache.get(key);
+  if (hit && Date.now() - hit.at < STATUS_TTL_MS) return hit.status;
+  const status = await getAccountStatus(id, role).catch(() => 'unknown' as const);
+  if (status !== 'unknown') statusCache.set(key, { status, at: Date.now() });
+  return status;
+}
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -48,7 +61,15 @@ export const authOptions: NextAuthOptions = {
   session: { strategy: 'jwt', maxAge: 8 * 60 * 60 },
   callbacks: {
     async jwt({ token, user }) {
-      if (user) { token.id = user.id; token.role = user.role; }
+      if (user) { token.id = user.id; token.role = user.role; return token; }
+      // Si el compte s'ha desactivat o li han canviat el rol, la sessió oberta deixa
+      // de valer (com a molt 1 minut després): així es pot treure l'accés a l'instant.
+      if (token.id && token.role && (await sessionStatus(String(token.id), String(token.role))) === 'revoked') {
+        // Sense id ni rol la sessió no dona accés a res (totes les rutes ho comproven).
+        const { id: _id, role: _role, ...rest } = token;
+        void _id; void _role;
+        return rest as typeof token;
+      }
       return token;
     },
     async session({ session, token }) {

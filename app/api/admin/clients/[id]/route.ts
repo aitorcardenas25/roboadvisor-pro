@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
-import { updateUserSubscription, updateUserName } from '@/lib/users';
+import { updateUserSubscription, updateUserName, findUserById } from '@/lib/users';
+import { getAdminActor, canManageAccount, OWNER_ONLY_ERROR } from '@/lib/adminAccess';
 import { logAuditEvent } from '@/lib/auditLog';
 import { z } from 'zod';
 
 type S = { user?: { role?: string; id?: string; email?: string } } | null;
-function isAdmin(s: S): boolean { return s?.user?.role === 'admin'; }
 
 const SubscriptionSchema = z.object({
   subscriptionPlan:   z.enum(['free', 'active', 'premium']),
@@ -20,9 +20,13 @@ const NameSchema = z.object({
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions) as S;
-  if (!isAdmin(session)) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
+  const actor = await getAdminActor(session);
+  if (!actor) return NextResponse.json({ error: 'No autoritzat' }, { status: 401 });
 
   const { id } = await params;
+  const target = await findUserById(id);
+  if (!target) return NextResponse.json({ error: 'Usuari no trobat' }, { status: 404 });
+  if (!canManageAccount(actor, target)) return NextResponse.json({ error: OWNER_ONLY_ERROR }, { status: 403 });
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'JSON invàlid' }, { status: 400 }); }
 

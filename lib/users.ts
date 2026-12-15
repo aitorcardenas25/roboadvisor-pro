@@ -15,6 +15,8 @@ export interface AppUser {
   subscriptionStatus: 'active' | 'inactive' | 'suspended';
   subscriptionSince?: string;
   lastLoginAt?:       string;
+  /** Propietari (l'Aitor): l'únic admin que pot donar/treure accés i eliminar clients. */
+  isOwner:            boolean;
 }
 
 // ── Dev fallback (no Supabase) ─────────────────────────────────────────────
@@ -45,6 +47,7 @@ interface DevUser {
   subscriptionStatus: AppUser['subscriptionStatus'];
   subscriptionSince?: string;
   totpSecret?:        string | null;
+  isOwner?:           boolean;
 }
 
 let devDB: DevUser[] = [];
@@ -86,6 +89,7 @@ function buildDevDB(): DevUser[] {
       createdAt:          '2024-01-01',
       subscriptionPlan:   'active',
       subscriptionStatus: 'active',
+      isOwner:            true,
     });
   }
 
@@ -123,6 +127,7 @@ function devUserToAppUser(u: DevUser): AppUser {
     role: u.role, active: u.active, createdAt: u.createdAt,
     subscriptionPlan: u.subscriptionPlan, subscriptionStatus: u.subscriptionStatus,
     subscriptionSince: u.subscriptionSince,
+    isOwner: u.role === 'admin' && !!u.isOwner,
   };
 }
 
@@ -141,6 +146,7 @@ function rowToUser(row: Record<string, unknown>): AppUser {
     subscriptionStatus: (row.subscription_status as AppUser['subscriptionStatus']) ?? 'active',
     subscriptionSince:  row.subscription_since ? String(row.subscription_since) : undefined,
     lastLoginAt:        row.last_login_at ? String(row.last_login_at) : undefined,
+    isOwner:            row.role === 'admin' && row.is_owner === true,
   };
 }
 
@@ -232,8 +238,12 @@ async function seedAdminIfEmpty(
     active:             true,
     subscription_plan:   'active',
     subscription_status: 'active',
+    is_owner:            true,
   });
 }
+
+const USER_COLUMNS =
+  'id,username,name,email,role,active,created_at,subscription_plan,subscription_status,subscription_since,last_login_at,is_owner';
 
 // ── createUser ────────────────────────────────────────────────────────────
 
@@ -293,7 +303,7 @@ export async function getAllUsers(): Promise<AppUser[]> {
   if (!db) return getDevDB().map(devUserToAppUser);
 
   const { data, error } = await db.from('users').select(
-    'id,username,name,email,role,active,created_at,subscription_plan,subscription_status,subscription_since,last_login_at'
+    USER_COLUMNS
   ).order('created_at', { ascending: false });
 
   if (error || !data) return [];
@@ -310,7 +320,7 @@ export async function findUserById(id: string): Promise<AppUser | null> {
   }
 
   const { data, error } = await db.from('users').select(
-    'id,username,name,email,role,active,created_at,subscription_plan,subscription_status,subscription_since,last_login_at'
+    USER_COLUMNS
   ).eq('id', id).maybeSingle();
 
   if (error || !data) return null;
@@ -411,6 +421,39 @@ export async function deactivateUser(id: string): Promise<boolean> {
 
   const { error } = await db.from('users').update({ active: false, updated_at: new Date().toISOString() }).eq('id', id);
   return !error;
+}
+
+// ── reactivateUser ────────────────────────────────────────────────────────
+
+export async function reactivateUser(id: string): Promise<boolean> {
+  const db = getDb();
+  if (!db) {
+    const u = getDevDB().find(u => u.id === id);
+    if (!u) return false;
+    u.active = true;
+    return true;
+  }
+  const { data, error } = await db.from('users').update({ active: true, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+  return !error && !!data?.length;
+}
+
+// ── Estat del compte (per tallar sessions obertes) ────────────────────────
+
+/**
+ * Estat actual del compte a la BD: 'ok' (actiu i amb el mateix rol), 'revoked'
+ * (desactivat, esborrat o amb un altre rol) o 'unknown' (error de BD: no es
+ * talla la sessió per un error puntual).
+ */
+export async function getAccountStatus(id: string, role: string | undefined): Promise<'ok' | 'revoked' | 'unknown'> {
+  const db = getDb();
+  if (!db) {
+    if (!devAuthFallbackAllowed()) return 'revoked';
+    const u = getDevDB().find(u => u.id === id);
+    return u && u.active && u.role === role ? 'ok' : 'revoked';
+  }
+  const { data, error } = await db.from('users').select('active,role').eq('id', id).maybeSingle();
+  if (error) return 'unknown';
+  return data && data.active === true && data.role === role ? 'ok' : 'revoked';
 }
 
 // ── updatePassword ────────────────────────────────────────────────────────

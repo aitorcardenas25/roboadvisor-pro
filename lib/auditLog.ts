@@ -20,6 +20,8 @@ export type AuditAction =
   | 'client.created'
   | 'client.role_changed'
   | 'client.deactivated'
+  | 'client.reactivated'
+  | 'admin.access_revoked'
   | 'client.finances_updated'
   | 'client.data_exported'
   | 'client.deletion_requested'
