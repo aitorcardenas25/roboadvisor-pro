@@ -12,7 +12,7 @@ vi.mock('@/lib/betaActivity', () => ({ recordActivity: vi.fn() }));
 import { authOptions } from '@/lib/authOptions';
 
 const jwt = (token: Record<string, unknown>) =>
-  authOptions.callbacks!.jwt!({ token, user: undefined, account: null } as never) as Promise<Record<string, unknown>>;
+  authOptions.callbacks!.jwt!({ token, user: undefined, account: null } as never) as unknown as Promise<Record<string, unknown>>;
 
 describe('sessió d\'un compte desactivat', () => {
   it('perd l\'id i el rol', async () => {
