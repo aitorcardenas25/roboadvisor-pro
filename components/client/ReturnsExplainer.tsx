@@ -10,8 +10,8 @@ export default function ReturnsExplainer({ className = '' }: { className?: strin
           pels diners que hi has posat. Respon a «quant he guanyat amb els meus diners?».
         </p>
         <p>
-          <strong className="text-ink-soft">Rendibilitat sense comptar les aportacions</strong> (la de la portada i la de
-          la taula per períodes): com han anat els fons, mes a mes, sense que hi influeixi quan hi has posat diners.
+          <strong className="text-ink-soft">Rendibilitat sense comptar les aportacions</strong> (la xifra gran de
+          «Rendibilitat de les inversions» a Patrimoni i la de la taula per períodes de Cartera): com han anat els fons, mes a mes, sense que hi influeixi quan hi has posat diners.
           És la que es pot comparar amb un índex o amb un altre fons.
         </p>
         <p>
