@@ -25,6 +25,8 @@ export type AuditAction =
   | 'client.deletion_requested'
   | 'client.consent_accepted'
   | 'client.feedback_sent'
+  | 'client.review_requested'
+  | 'admin.review_status_changed'
   | 'client.password_changed'
   | 'client.welcome_sent'
   | 'auth.password_link_created'

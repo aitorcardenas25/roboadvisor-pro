@@ -302,6 +302,31 @@ export async function sendFeedbackToAdmin(f: {
   return deliver(ADMIN_EMAIL, subject, base(subject, body));
 }
 
+/**
+ * Un client demana una revisió de la cartera o d'un fons (lib/reviewRequests.ts).
+ * Només s'avisa l'Aitor: és ell qui contacta el client per confirmar la cita.
+ */
+export async function sendReviewRequestToAdmin(r: {
+  name: string; email: string | null; what: string; date: string; slot: string; contact: string; message: string | null;
+}): Promise<EmailResult> {
+  const subject = `Revisió demanada: ${r.name} (${r.date})`;
+  const row = (label: string, v: string) =>
+    `<tr><td style="padding:6px 12px 6px 0;color:#7a8681;font-size:13px;vertical-align:top;">${label}</td><td style="padding:6px 0;color:#1f2a26;font-weight:600;">${esc(v)}</td></tr>`;
+  const body = `
+    <h2 style="color:#1e4d3f;margin:0 0 16px;">Un client demana una revisió</h2>
+    <table style="border-collapse:collapse;">
+      ${row('Client', r.name + (r.email ? ` (${r.email})` : ''))}
+      ${row('Què vol revisar', r.what)}
+      ${row('Dia preferit', r.date)}
+      ${row('Franja', r.slot)}
+      ${row('Com', r.contact)}
+    </table>
+    ${r.message ? `<p style="margin:16px 0 4px;color:#7a8681;font-size:13px;">El seu comentari</p><p style="margin:0;color:#33403b;white-space:pre-wrap;">${esc(r.message)}</p>` : ''}
+    <p style="margin:18px 0 0;color:#33403b;">El client ha vist que el contactaràs per confirmar la cita. L'app no li envia cap correu.</p>
+    <a href="${appUrl()}/admin" style="display:inline-block;margin:24px 0 0;padding:10px 24px;background:#1e4d3f;border:1px solid #1e4d3f;color:#ffffff;font-weight:600;border-radius:10px;text-decoration:none;">Veure les sol·licituds</a>`;
+  return deliver(ADMIN_EMAIL, subject, base(subject, body));
+}
+
 // ── Correu mensual automàtic al client (lib/monthlyDigest.ts) ─────────────────
 
 const eurFmt = (n: number, sign = false) => {

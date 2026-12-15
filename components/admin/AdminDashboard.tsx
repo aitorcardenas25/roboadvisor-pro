@@ -15,7 +15,9 @@ import NotificationBell          from './NotificationBell';
 import IntegrationsManager        from './IntegrationsManager';
 import BetaPanel                  from './BetaPanel';
 import FeedbackPanel              from './FeedbackPanel';
+import ReviewRequestsPanel        from './ReviewRequestsPanel';
 import FundNavsManager            from './FundNavsManager';
+import FundFactsheetsTable        from './FundFactsheetsTable';
 import TwoFactorSetup             from './TwoFactorSetup';
 import { SHOW_NON_BETA_FEATURES } from '@/lib/featureFlags';
 
@@ -36,19 +38,21 @@ interface Stats {
 type Section = 'avui' | 'clients' | 'fons' | 'informes' | 'beta' | 'sistema';
 
 type SubTab =
-  | 'fons-preus' | 'fons-cataleg'
+  | 'fons-fitxes' | 'fons-preus' | 'fons-cataleg'
   | 'informes-mensual' | 'informes-historial'
-  | 'beta-us' | 'beta-opinions' | 'beta-contactes'
+  | 'beta-us' | 'beta-revisions' | 'beta-opinions' | 'beta-contactes'
   | 'sistema-connexions' | 'sistema-registre' | 'sistema-seguretat';
 
 const SUBTABS: Partial<Record<Section, { id: SubTab; label: string }[]>> = {
   // El "Catàleg de fons" antic viu en memòria del servidor (no es desa) i no és
   // la llista que fan servir les propostes: només surt fora de la beta.
-  fons:     [{ id: 'fons-preus',         label: 'Preus oficials' },
+  fons:     [{ id: 'fons-fitxes',        label: 'Fitxes' },
+             { id: 'fons-preus',         label: 'Preus oficials' },
              ...(SHOW_NON_BETA_FEATURES ? [{ id: 'fons-cataleg' as SubTab, label: 'Catàleg antic (no es desa)' }] : [])],
   informes: [{ id: 'informes-mensual',   label: 'Informe mensual' },
              { id: 'informes-historial', label: 'Historial' }],
   beta:     [{ id: 'beta-us',            label: 'Ús i consentiments' },
+             { id: 'beta-revisions',     label: 'Revisions demanades' },
              { id: 'beta-opinions',      label: 'Opinions' },
              { id: 'beta-contactes',     label: 'Contactes' }],
   sistema:  [{ id: 'sistema-connexions', label: 'Connexions' },
@@ -79,6 +83,7 @@ const LEGACY_TARGETS: Record<string, [Section, SubTab?]> = {
   reports:             ['informes', 'informes-historial'],
   beta:                ['beta', 'beta-us'],
   feedback:            ['beta', 'beta-opinions'],
+  reviews:             ['beta', 'beta-revisions'],
   leads:               ['beta', 'beta-contactes'],
   integrations:        ['sistema', 'sistema-connexions'],
   audit:               ['sistema', 'sistema-registre'],
@@ -216,6 +221,7 @@ export default function AdminDashboard({ onLogout }: Props) {
             )}
             {activeSection === 'clients' && !selectedClientId && <ClientsManager onViewClient={openClientFile} />}
 
+            {activeSub === 'fons-fitxes'        && <FundFactsheetsTable />}
             {activeSub === 'fons-preus'         && <FundNavsManager />}
             {activeSub === 'fons-cataleg'       && <FundsManager />}
 
@@ -223,6 +229,7 @@ export default function AdminDashboard({ onLogout }: Props) {
             {activeSub === 'informes-historial' && <ReportsHistory />}
 
             {activeSub === 'beta-us'            && <BetaPanel />}
+            {activeSub === 'beta-revisions'     && <ReviewRequestsPanel />}
             {activeSub === 'beta-opinions'      && <FeedbackPanel />}
             {activeSub === 'beta-contactes'     && <LeadsManager />}
 

@@ -363,6 +363,26 @@ CREATE TABLE IF NOT EXISTS client_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_client_feedback_at ON client_feedback (created_at DESC);
 
+-- Sol·licituds de revisió del portal (migració 2026-12-15, lib/reviewRequests.ts)
+
+CREATE TABLE IF NOT EXISTS review_requests (
+  id              TEXT        PRIMARY KEY,
+  user_id         TEXT        NOT NULL,
+  scope           TEXT        NOT NULL CHECK (scope IN ('cartera','fons')),
+  isin            TEXT        CHECK (char_length(isin) <= 20),
+  fund_name       TEXT        CHECK (char_length(fund_name) <= 300),
+  preferred_date  DATE        NOT NULL,
+  slot            TEXT        NOT NULL CHECK (slot IN ('mati','tarda','vespre')),
+  contact_mode    TEXT        NOT NULL CHECK (contact_mode IN ('presencial','videotrucada','telefon')),
+  message         TEXT        CHECK (char_length(message) <= 1000),
+  status          TEXT        NOT NULL DEFAULT 'nova' CHECK (status IN ('nova','contactat','feta','cancellada')),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK ((scope = 'fons') = (isin IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_review_requests_user ON review_requests (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_review_requests_at   ON review_requests (created_at DESC);
+
 -- Aportacions periòdiques (migració 2026-12-14)
 -- Pla: el client compra cada mes (o cada trimestre) un import fix d'un fons.
 CREATE TABLE IF NOT EXISTS client_recurring_plans (
@@ -446,7 +466,7 @@ BEGIN
     'notifications','client_portfolios','client_holdings','client_transactions',
     'portfolio_snapshots','advisor_notes','leads','monthly_reports','stock_reports',
     'client_proposals','client_consents','client_activity','client_feedback','fund_navs','crypto_prices',
-    'client_recurring_plans','client_recurring_runs','app_locks'
+    'client_recurring_plans','client_recurring_runs','app_locks','review_requests'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
   END LOOP;
