@@ -87,7 +87,8 @@ export function computeFactsheet(
   const monthly = monthEndSeries(sorted).filter(p => p.month <= refMonth);
   const byMonth = new Map(monthly.map(p => [p.month, p]));
   const ref = byMonth.get(refMonth) ?? null;
-  const terOk = typeof fund.ter === 'number' && fund.ter > 0 && !!fund.terSource?.trim();
+  // Una font marcada «pendent de verificar» no compta: el TER surt com a pendent.
+  const terOk = typeof fund.ter === 'number' && fund.ter > 0 && !!fund.terSource?.trim() && !/pendent/i.test(fund.terSource);
   const warnings: string[] = [];
 
   const out: FundFactsheet = {

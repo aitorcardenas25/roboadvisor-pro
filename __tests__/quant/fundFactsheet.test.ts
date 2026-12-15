@@ -89,4 +89,11 @@ describe('computeFactsheet', () => {
     expect(f.ter).toBeNull();
     expect(f.warnings.join(' ')).toMatch(/TER/);
   });
+
+  it('TER amb font «pendent de verificar»: surt com a pendent', () => {
+    const f = computeFactsheet({ isin: 'LU0273159177', name: 'DWS', ter: 1.61, terSource: 'Finect 18/11/2026 (pendent de verificar al KID de DWS)' }, [], '2026-11');
+    expect(f.ter).toBeNull();
+    expect(f.terSource).toBeNull();
+    expect(f.warnings.join(' ')).toMatch(/TER/);
+  });
 });
