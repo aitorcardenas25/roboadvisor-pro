@@ -65,10 +65,9 @@ export const authOptions: NextAuthOptions = {
       // Si el compte s'ha desactivat o li han canviat el rol, la sessió oberta deixa
       // de valer (com a molt 1 minut després): així es pot treure l'accés a l'instant.
       if (token.id && token.role && (await sessionStatus(String(token.id), String(token.role))) === 'revoked') {
-        // Sense id ni rol la sessió no dona accés a res (totes les rutes ho comproven).
-        const { id: _id, role: _role, ...rest } = token;
-        void _id; void _role;
-        return rest as typeof token;
+        // Llançar un error fa que NextAuth esborri la galeta i torni una sessió buida:
+        // la persona queda desconnectada del tot (i pot tornar a entrar si la reactiven).
+        throw new Error('SESSION_REVOKED');
       }
       return token;
     },

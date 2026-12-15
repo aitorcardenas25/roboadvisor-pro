@@ -15,11 +15,9 @@ const jwt = (token: Record<string, unknown>) =>
   authOptions.callbacks!.jwt!({ token, user: undefined, account: null } as never) as unknown as Promise<Record<string, unknown>>;
 
 describe('sessió d\'un compte desactivat', () => {
-  it('perd l\'id i el rol', async () => {
+  it('es tanca del tot (NextAuth esborra la galeta quan el callback falla)', async () => {
     status.byId.oriol = 'revoked';
-    const t = await jwt({ id: 'oriol', role: 'admin', name: 'Oriol' });
-    expect(t.role).toBeUndefined();
-    expect(t.id).toBeUndefined();
+    await expect(jwt({ id: 'oriol', role: 'admin', name: 'Oriol' })).rejects.toThrow('SESSION_REVOKED');
   });
 
   it('un compte actiu es manté igual', async () => {
