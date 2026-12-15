@@ -673,8 +673,10 @@ function TransferNote({ origin }: { origin: TransferOrigin }) {
   return (
     <div className="mb-3 rounded-lg border border-line bg-subtle/60 px-3 py-2.5 text-xs text-ink-soft leading-relaxed">
       <p>
-        Prové d&apos;un traspàs del {fDate(origin.date)}{origin.from.length ? <> (des de {origin.from.join(', ')})</> : null}.
-        {' '}El guany d&apos;aquí dalt compta només des del traspàs: el que havies guanyat abans no s&apos;ha perdut.
+        {origin.whole ? 'Prové' : 'Una part prové'} d&apos;un traspàs del {fDate(origin.date)}{origin.from.length ? <> (des de {origin.from.join(', ')})</> : null}.
+        {' '}{origin.whole
+          ? <>El guany d&apos;aquí dalt compta només des del traspàs: el que havies guanyat abans no s&apos;ha perdut.</>
+          : <>El guany d&apos;aquí dalt es calcula amb el preu mitjà de compra; el que havies guanyat abans del traspàs no s&apos;ha perdut.</>}
       </p>
       {since !== null && (
         <p className="mt-1">
@@ -735,9 +737,9 @@ const HoldingCard = memo(function HoldingCard({
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-        <StCell label={origin ? 'Guany des del traspàs' : 'Guany o pèrdua'} value={fEur(pnl)} pnl={pnlPos ? 'pos' : 'neg'} />
+        <StCell label={origin?.whole ? 'Guany des del traspàs' : 'Guany o pèrdua'} value={fEur(pnl)} pnl={pnlPos ? 'pos' : 'neg'} />
         <StCell label="Preu actual"    value={fEur(h.currentPrice)}   />
-        <StCell label={origin ? 'Preu el dia del traspàs' : 'Preu mitjà de compra'} value={fEur(h.avgEntryPrice)} />
+        <StCell label={origin?.whole ? 'Preu el dia del traspàs' : 'Preu mitjà de compra'} value={fEur(h.avgEntryPrice)} />
         <StCell
           label="Participacions"
           value={h.quantity.toLocaleString('ca-ES', { maximumFractionDigits: 6 })}

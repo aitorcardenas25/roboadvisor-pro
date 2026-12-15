@@ -26,6 +26,7 @@ describe('transferOrigins', () => {
     expect(o.b.inheritedCost).toBe(1000);       // no 1.500: el guany de 500 € no es perd
     expect(o.b.gainSinceOrigin).toBe(600);      // 100 × 16 − 1.000
     expect(o.b.gainSinceOriginPct).toBe(60);
+    expect(o.b.whole).toBe(true);
   });
 
   it('sense traspassos no hi ha res', () => {
@@ -36,5 +37,14 @@ describe('transferOrigins', () => {
     const o = transferOrigins({ ...base, holdings: [base.holdings[0], h('b', 'IE000000000B', 'Fons B', 140, 15)] });
     expect(o.b.inheritedCost).toBeNull();
     expect(o.b.gainSinceOrigin).toBeNull();
+  });
+
+  it('traspàs afegit a una posició que ja hi era: no és «sencera» (preu mitjà ponderat)', () => {
+    const o = transferOrigins({
+      holdings: [base.holdings[0], h('b', 'IE000000000B', 'Fons B', 150, 14)],
+      transactions: [...base.transactions, tx('b', 'buy', '2026-06-01', 50, 600)],
+    });
+    expect(o.b.whole).toBe(false);
+    expect(o.b.inheritedCost).toBe(1600);
   });
 });

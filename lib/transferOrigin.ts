@@ -15,6 +15,12 @@ export interface TransferOrigin {
   from:          string[];      // noms dels fons d'on venien els diners
   /** Cost d'origen de les participacions que queden (heretat); null si no quadra */
   inheritedCost: number | null;
+  /**
+   * La posició s'ha obert sencera amb aquest traspàs (cap altra compra ni
+   * participacions d'abans): el preu mitjà és el del dia del traspàs. Si és
+   * false, el traspàs s'ha afegit a una posició que ja hi era (preu mitjà ponderat).
+   */
+  whole:         boolean;
   /** Valor actual − cost heretat (guany comptant el d'abans del traspàs) i en % */
   gainSinceOrigin:    number | null;
   gainSinceOriginPct: number | null;
@@ -44,10 +50,14 @@ export function transferOrigins(p: Pick<ClientPortfolio, 'holdings' | 'transacti
     const qty = lots.reduce((s, l) => s + l.quantity, 0);
     const cost = lots.reduce((s, l) => s + l.cost, 0);
     const ok = lots.length > 0 && Math.abs(qty - h.quantity) <= Math.max(1e-6, h.quantity * 0.001);
+    const otherBuys = p.transactions.some(t => t.operationType === 'buy' && t.holdingId === h.id && !isTransferNote(t.notes));
+    const sameDay = buys.every(t => t.date.slice(0, 10) === date);
+    const boughtQty = buys.reduce((s, t) => s + t.quantity, 0);
+    const whole = !otherBuys && sameDay && Math.abs(boughtQty - h.quantity) <= Math.max(1e-6, h.quantity * 0.001);
     const inheritedCost = ok ? r2(cost) : null;
     const gain = inheritedCost !== null ? r2(h.quantity * h.currentPrice - inheritedCost) : null;
     out[h.id] = {
-      date, from, inheritedCost, gainSinceOrigin: gain,
+      date, from, inheritedCost, whole, gainSinceOrigin: gain,
       gainSinceOriginPct: gain !== null && inheritedCost! > 0 ? r2(gain / inheritedCost! * 100) : null,
     };
   }
