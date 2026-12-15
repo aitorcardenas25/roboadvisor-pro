@@ -27,6 +27,8 @@ import AllocationSummary from '@/components/AllocationSummary';
 import FundDrawdowns from '@/components/FundDrawdowns';
 import { showDrawdownsByDefault, type FundDrawdowns as FundDD } from '@/lib/drawdowns';
 import { allocationBreakdown, assetTypeLabel, classifyFund, managementLabel } from '@/lib/fundClassification';
+import { FactsheetModal } from '@/components/FundFactsheet';
+import { OpenReviewsNotice, ReviewRequestModal, useOpenReviews, type ReviewFund } from '@/components/client/ReviewRequest';
 
 // ── Formatters ─────────────────────────────────────────────────────────────
 
@@ -690,8 +692,8 @@ function TransferNote({ origin }: { origin: TransferOrigin }) {
 }
 
 const HoldingCard = memo(function HoldingCard({
-  h, idx, total, origin,
-}: { h: ClientHolding; idx: number; total: number; origin?: TransferOrigin }) {
+  h, idx, total, origin, onFactsheet, onReview,
+}: { h: ClientHolding; idx: number; total: number; origin?: TransferOrigin; onFactsheet?: (h: ClientHolding) => void; onReview?: (h: ClientHolding) => void }) {
   const val    = h.currentPrice * h.quantity;
   const cost   = h.avgEntryPrice * h.quantity;
   const pnl    = val - cost;
@@ -769,6 +771,23 @@ const HoldingCard = memo(function HoldingCard({
         : h.priceLastUpdated && (priceSourceId === 'internal'
         ? <p className="mt-2 text-[11px] text-ink-muted">{isStockCategory(h.assetCategory) ? 'Preu de tancament del' : 'Valor liquidatiu oficial del'} {fDate(h.priceLastUpdated)}</p>
         : <DataSourceBadge source={priceSourceId} updatedAt={h.priceLastUpdated} variant="inline" className="mt-2 block" />)}
+
+      {(onFactsheet || onReview) && (
+        <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
+          {onFactsheet && (
+            <button type="button" onClick={() => onFactsheet(h)}
+              className="text-xs px-3 py-1.5 rounded-lg border border-line text-ink-soft hover:border-accent hover:text-accent">
+              Fitxa del fons
+            </button>
+          )}
+          {onReview && (
+            <button type="button" onClick={() => onReview(h)}
+              className="text-xs px-3 py-1.5 rounded-lg border border-line text-ink-soft hover:border-accent hover:text-accent">
+              Demanar revisió d&apos;aquest fons
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 });
@@ -1009,6 +1028,10 @@ export default function ClientCarteraPage() {
   const [newProposal, setNewProposal] = useState<PendingProposal | null>(null);
   const [live, setLive]           = useState<LiveInfo | null>(null);
   const [transfers, setTransfers] = useState<Record<string, TransferOrigin>>({});
+  const [factsheetOf, setFactsheetOf] = useState<ClientHolding | null>(null);
+  const [reviewOf, setReviewOf]       = useState<{ isin: string | null } | null>(null);   // null = tancat
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const reviews = useOpenReviews(reviewVersion);
 
   // Enllaços directes a una pestanya (?tab=informes, des de "Des de la teva última visita")
   useEffect(() => {
@@ -1073,6 +1096,10 @@ export default function ClientCarteraPage() {
   const activeHoldings  = portfolio.holdings.filter(h => !isPending(h) && h.quantity > 0);   // les venudes del tot no surten
   const pendingHoldings = portfolio.holdings.filter(h => isPending(h) && !isSoldOut(h, portfolio.transactions));
   const visibleNotes    = portfolio.advisorNotes.filter(n => n.isVisibleToClient);
+  // Fons de la cartera amb ISIN (els que es poden revisar un per un i tenen fitxa); un per ISIN.
+  const reviewFunds: ReviewFund[] = [...new Map(activeHoldings.filter(h => h.assetIsin)
+    .map(h => [h.assetIsin.toUpperCase(), { isin: h.assetIsin.toUpperCase(), name: h.assetName }])).values()];
+  const hasFactsheet = (h: ClientHolding) => !!h.assetIsin && !isStockCategory(h.assetCategory);
 
   const TABS: { id: Tab; label: string; cnt?: number }[] = [
     { id: 'overview',  label: 'Resum'                                         },
@@ -1116,6 +1143,19 @@ export default function ClientCarteraPage() {
 
         {/* ── Hero ── */}
         <HeroSection portfolio={portfolio} metrics={metrics} name={name} valuation={valuation} live={live} />
+
+        {/* ── Demanar revisió ── */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-surface border border-line rounded-lg px-5 py-4 mb-6">
+          <div className="min-w-0">
+            <p className="text-ink text-sm font-semibold">Vols que revisem la teva cartera?</p>
+            <p className="text-ink-muted text-xs mt-0.5">Tria tota la cartera o un fons i el dia que et va bé. L&apos;Aitor et contactarà per confirmar la cita.</p>
+          </div>
+          <button type="button" onClick={() => setReviewOf({ isin: null })}
+            className="px-4 py-2 rounded-lg bg-accent text-accent-ink font-semibold text-sm flex-shrink-0">
+            Demanar revisió
+          </button>
+        </div>
+        {reviews && <OpenReviewsNotice open={reviews.open} />}
 
         {/* ── Tabs ── */}
         <div className="flex border-b border-line mb-6 overflow-x-auto">
@@ -1213,7 +1253,9 @@ export default function ClientCarteraPage() {
             ) : (
               <>
                 {activeHoldings.map((h, i) => (
-                  <HoldingCard key={h.id} h={h} idx={i} total={metrics.currentValue} origin={transfers[h.id]} />
+                  <HoldingCard key={h.id} h={h} idx={i} total={metrics.currentValue} origin={transfers[h.id]}
+                    onFactsheet={hasFactsheet(h) ? setFactsheetOf : undefined}
+                    onReview={h.assetIsin ? x => setReviewOf({ isin: x.assetIsin.toUpperCase() }) : undefined} />
                 ))}
 
                 {pendingHoldings.length > 0 && (
@@ -1321,6 +1363,19 @@ export default function ClientCarteraPage() {
       </div>
 
       {panelOpen && <DataSourcePanel onClose={() => setPanelOpen(false)} />}
+      {factsheetOf && (
+        <FactsheetModal isin={factsheetOf.assetIsin} name={factsheetOf.assetName} onClose={() => setFactsheetOf(null)}
+          extra={
+            <button type="button" onClick={() => { const isin = factsheetOf.assetIsin.toUpperCase(); setFactsheetOf(null); setReviewOf({ isin }); }}
+              className="px-4 py-2 rounded-lg border border-line text-ink-soft text-sm hover:border-accent hover:text-accent">
+              Demanar revisió d&apos;aquest fons
+            </button>
+          } />
+      )}
+      {reviewOf && (
+        <ReviewRequestModal funds={reviewFunds} initialIsin={reviewOf.isin} onClose={() => setReviewOf(null)}
+          onSent={() => setReviewVersion(v => v + 1)} />
+      )}
     </div>
   );
 }
