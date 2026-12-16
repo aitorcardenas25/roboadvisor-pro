@@ -185,11 +185,21 @@ async function updateOne(
     // afegeixen els dies que falten; els desats no es toquen (poden estar ajustats).
     let gapsAdded = 0;
     if (last && !backfill && !src.adjustDistributions) {
-      const have = new Set((await getNavs(src.isin, ctx.since)).map(p => p.date));
+      const stored = await getNavs(src.isin, ctx.since);
+      const have = new Set(stored.map(p => p.date));
       const cand = feed.points.filter(p => p.date >= ctx.since && p.date < last.date && !have.has(p.date) && isWeekday(p.date));
       if (cand.length) {
-        const maxGap = (STOCK_ISINS.has(src.isin) ? MAX_DAILY_JUMP_STOCK : MAX_DAILY_JUMP) * 2;
-        const gaps = (await convert(cand, storedCurrency, rates)).filter(p => Math.abs(p.nav / last.nav - 1) <= maxGap);
+        // Cada dia nou es compara amb els preus del dia anterior i del següent (desats o
+        // ja acceptats), amb el mateix límit de salt diari que els dies nous.
+        const maxJump = STOCK_ISINS.has(src.isin) ? MAX_DAILY_JUMP_STOCK : MAX_DAILY_JUMP;
+        const known = stored.map(p => ({ date: p.date, nav: p.nav }));
+        const gaps: FeedPoint[] = [];
+        for (const p of (await convert(cand, storedCurrency, rates)).sort((a, b) => a.date.localeCompare(b.date))) {
+          const prev = [...known, ...gaps].filter(k => k.date < p.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+          const next = known.filter(k => k.date > p.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+          const ok = [prev, next].every(k => !k || Math.abs(p.nav / k.nav - 1) <= maxJump);
+          if (ok) gaps.push(p);
+        }
         if (gaps.length) await upsertNavs(gaps.map(p => ({ isin: src.isin, date: p.date, nav: p.nav, currency: p.currency, name })));
         gapsAdded = gaps.length;
       }

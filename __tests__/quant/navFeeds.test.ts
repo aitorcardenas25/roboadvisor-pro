@@ -165,6 +165,17 @@ describe('runNavAutoUpdate (sense base de dades)', () => {
     ]);
   });
 
+  it('no omple un forat amb un preu que salta massa respecte dels dies del costat', async () => {
+    await upsertNavs([
+      { isin: 'IE00B03HD191', date: '2026-11-17', nav: 100, currency: 'EUR' },
+      { isin: 'IE00B03HD191', date: '2026-11-20', nav: 100, currency: 'EUR' },
+    ]);
+    await runNavAutoUpdate('admin', { now: new Date('2026-11-25T12:00:00Z'), fetchFn: vanguardFetch([
+      { price: 75, asOfDate: '2026-11-18' }, { price: 100.5, asOfDate: '2026-11-19' }, { price: 100, asOfDate: '2026-11-20' },
+    ]) });
+    expect((await getNavs('IE00B03HD191')).map(n => n.date)).toEqual(['2026-11-17', '2026-11-19', '2026-11-20']);
+  });
+
   it('no desa res si la font no coincideix amb l\'històric (una altra classe)', async () => {
     await upsertNavs([{ isin: 'IE00B03HD191', date: '2026-11-16', nav: 64.2997, currency: 'EUR' }]);
     const s = await runNavAutoUpdate('admin', { now: new Date('2026-11-25T12:00:00Z'), fetchFn: vanguardFetch([
