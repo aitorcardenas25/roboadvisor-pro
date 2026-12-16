@@ -207,10 +207,10 @@ export function monthEnds(from: string, to: string): string[] {
   return out;
 }
 
-interface Step { date: string; qty: number; cash: number }
+export interface Step { date: string; qty: number; cash: number }
 
 /** Moviments de participacions i diners de cada posició. */
-function stepsFor(h: ValuationHolding, txs: ValuationTx[]): Step[] {
+export function stepsFor(h: ValuationHolding, txs: ValuationTx[]): Step[] {
   const own = txs.filter(t => t.holdingId === h.id && (t.operationType === 'buy' || t.operationType === 'sell'));
   const fromTx = own.map(t => t.operationType === 'buy'
     ? { date: t.date.slice(0, 10), qty: t.quantity, cash: t.totalEur + (t.commission || 0) }
