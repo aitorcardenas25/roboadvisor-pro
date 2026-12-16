@@ -196,9 +196,9 @@ describe('runNavAutoUpdate (sense base de dades)', () => {
     expect(s.funds.find(x => x.isin === 'IE00B03HD191')!.status).toBe('failed');
     expect(s.funds.find(x => x.isin === 'LU9999999990')!.status).toBe('manual');
     // Només es miren els fons que ja tenen preus desats (les accions dels clients
-    // amb `historyFrom` sempre es miren: carreguen soles l'històric)
-    const stocks = new Set(STOCK_SOURCES.map(x => x.isin));
-    expect(s.funds.filter(f => !stocks.has(f.isin))).toHaveLength(2);
+    // i els fons amb `historyFrom` sempre es miren: carreguen soles l'històric)
+    const auto = new Set(NAV_SOURCES.filter(x => x.historyFrom).map(x => x.isin));
+    expect(s.funds.filter(f => !auto.has(f.isin))).toHaveLength(2);
   });
 });
 

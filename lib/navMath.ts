@@ -264,6 +264,8 @@ export interface NavMetrics {
   stale:          boolean;         // l'últim preu té més de STALE_DAYS dies
   usable:         boolean;         // es fa servir a les propostes
   reason:         string | null;   // per què no és usable
+  /** 'stock': acció d'un client (només es valora); 'short': històric sense forats però de menys anys dels que calen. */
+  note?:          'stock' | 'short';
 }
 
 export interface SuspectMove { date: string; from: number; to: number; change: number }
@@ -315,7 +317,7 @@ export function monthEndSeries(points: Pick<NavPoint, 'date' | 'nav'>[]): { mont
  * Atenció: en classes de distribució (Inc / Dis) el VL baixa quan es paga el
  * dividend; les xifres no l'inclouen.
  */
-export function computeNavMetrics(points: Pick<NavPoint, 'date' | 'nav'>[], asOf: Date = new Date(), maxMonths = MAX_WINDOW_MONTHS): NavMetrics {
+export function computeNavMetrics(points: Pick<NavPoint, 'date' | 'nav'>[], asOf: Date = new Date(), maxMonths = MAX_WINDOW_MONTHS, opts: { stock?: boolean } = {}): NavMetrics {
   const sorted = [...points].filter(p => p.nav > 0).sort((a, b) => a.date.localeCompare(b.date));
   const empty: NavMetrics = {
     points: sorted.length, firstDate: sorted[0]?.date ?? null, lastDate: sorted.at(-1)?.date ?? null,
@@ -368,11 +370,25 @@ export function computeNavMetrics(points: Pick<NavPoint, 'date' | 'nav'>[], asOf
     if (before) { const r = (p.nav / before - 1) * 100; worst = worst === null ? r : Math.min(worst, r); }
   }
 
-  const suspect = suspectMoves(sorted.filter(p => p.date >= win[0].date));
+  // Accions: pujades i baixades fortes d'un dia són normals (resultats, notícies), no errors de preu
+  const suspect = opts.stock ? [] : suspectMoves(sorted.filter(p => p.date >= win[0].date));
   const minMonths = MIN_YEARS_FOR_PROPOSALS * 12;
+  const yearsTxt = (months / 12).toLocaleString('ca-ES', { maximumFractionDigits: 1 });
   let reason: string | null = null;
-  if (suspect.length) reason = `Variació sospitosa del ${suspect[0].change} % el ${fmtDate(suspect[0].date)}: comprova el preu`;
-  else if (months < minMonths) reason = `Calen ${MIN_YEARS_FOR_PROPOSALS} anys de preus mensuals; n'hi ha ${(months / 12).toLocaleString('ca-ES', { maximumFractionDigits: 1 })}`;
+  let note: NavMetrics['note'];
+  if (opts.stock) {
+    reason = 'Acció de la cartera d\'un client: només serveix per valorar-la (no entra a les propostes)';
+    note = 'stock';
+  } else if (suspect.length) reason = `Variació sospitosa del ${suspect[0].change} % el ${fmtDate(suspect[0].date)}: comprova el preu`;
+  else if (months < minMonths) {
+    // Històric seguit (sense forats) però curt: sovint és un fons recent. No se'n sap la
+    // data de llançament, així que es diu des de quan hi ha preus, no que sigui nou.
+    const short = !missingMonths.length && monthly[0].month === win[0].month;
+    reason = short
+      ? `Històric de ${yearsTxt} anys (preus des del ${fmtDate(sorted[0].date)}); calen ${MIN_YEARS_FOR_PROPOSALS} anys per fer-lo servir a les propostes`
+      : `Calen ${MIN_YEARS_FOR_PROPOSALS} anys de preus mensuals; n'hi ha ${yearsTxt}`;
+    if (short) note = 'short';
+  }
   else if (missingMonths.length) reason = `Falten preus de ${missingMonths.length} ${missingMonths.length === 1 ? 'mes' : 'mesos'}`;
 
   return {
@@ -384,6 +400,7 @@ export function computeNavMetrics(points: Pick<NavPoint, 'date' | 'nav'>[], asOf
     maxDrawdown: r2(mdd * 100),
     worst12M: worst === null ? null : r2(worst),
     suspect, stale, usable: reason === null && annualReturn !== null && volatility !== null, reason,
+    ...(note ? { note } : {}),
   };
 }
 

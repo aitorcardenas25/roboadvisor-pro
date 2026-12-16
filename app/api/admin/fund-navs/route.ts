@@ -4,6 +4,7 @@
 // POST (JSON)    → { text, isin?, currency?, mode: 'preview' | 'commit' }
 // POST (fitxer)  → multipart: file (.xlsx/.csv/.txt), isin?, currency?, mode
 // DELETE         → ?isin=X&date=aaaa-mm-dd (un preu) · ?isin=X&all=true (tots)
+import { STOCK_SOURCES } from '@/lib/navFeeds';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { z } from 'zod';
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
       const [points, [drawdowns]] = await Promise.all([getNavs(isin), getFundDrawdowns([isin])]);
       // Amb l'històric diari complet poden ser més de 10.000 preus: a la taula, els últims 500.
       // Mètriques amb l'últim preu de cada mes, igual que el resum (la caiguda exacta amb preus diaris és a `drawdowns`).
-      return NextResponse.json({ isin, points: points.slice(-500), totalPoints: points.length, metrics: { ...computeNavMetrics(monthEndsOf(points)), points: points.length }, drawdowns });
+      return NextResponse.json({ isin, points: points.slice(-500), totalPoints: points.length, metrics: { ...computeNavMetrics(monthEndsOf(points), undefined, undefined, { stock: STOCK_SOURCES.some(s => s.isin === isin) }), points: points.length }, drawdowns });
     }
     return NextResponse.json({ funds: await getNavSummary() });
   } catch (err) { return dbError(err); }
