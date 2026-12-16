@@ -126,6 +126,14 @@ export const NAV_SOURCES: FeedSource[] = [
   s('ES0164853006', 'yahoo', '0P0000XRHI.F'),   // CaixaBank Selección Tendencias Estándar
   s('ES0113693032', 'yahoo', '0P00000PJM.F'),   // CaixaBank Comunicación Mundial Estándar
   s('ES0138615036', 'yahoo', '0P00000PAM.F'),   // CaixaBank Bolsa USA Estándar (16/12/2026: 27/11 = 37,63 desat, coincideix)
+  // Fons de la llista sense fitxer oficial llegible (16/12/2026): Yahoo Finance des del 2021
+  // (o des que Yahoo en té preus), carregat sol el primer cop.
+  s('IE00B8H6X308', 'yahoo', '0P0000X9XK', { historyFrom: '2021-01-04' }),     // Federated Hermes Asia ex-Japan F USD Acc (USD → EUR)
+  s('LU2305834041', 'yahoo', '0P0001LUVR.F', { historyFrom: '2022-03-08' }),   // Invesco Continental European Small Cap A EUR Acc
+  s('IE00BQQP9G91', 'yahoo', 'G2XJ.DE', { historyFrom: '2021-01-04' }),        // VanEck Junior Gold Miners (Xetra, tancament en EUR)
+  // BGF World Energy D2: Yahoo només té la classe D2 en dòlars (0P000090E9); es passa a
+  // euros amb el canvi del BCE (una classe en euros sense cobertura val el mateix convertit).
+  s('LU0252963896', 'yahoo', '0P000090E9', { historyFrom: '2021-01-04' }),
   s('LU1694789709', 'yahoo', '0P0001CH1B.F'),   // DNCA Invest Alpha Bonds N
   s('LU1775950980', 'yahoo', '0P0001DJU2.F'),   // Invesco Asian Equity Z
   s('LU0996179346', 'yahoo', '0P00012SL5.F|LU0996179346.LU'),   // Amundi S&P 500 Screened Index RE

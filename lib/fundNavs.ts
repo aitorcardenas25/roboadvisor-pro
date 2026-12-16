@@ -6,7 +6,7 @@ import ExcelJS from 'exceljs';
 import { getDb } from './supabase';
 import { ADVISOR_FUNDS, lookupIsin } from './fundUniverse';
 import { computeFundDrawdowns, looksLikeDistributionClass, type FundDrawdowns } from './drawdowns';
-import { NAV_SOURCES } from './navFeeds';
+import { NAV_SOURCES, STOCK_SOURCES } from './navFeeds';
 import { computeNavMetrics, estimateNavBeta, sortByAttention, navPerformance, validMarketSeries, MARKET_PROXY_ISIN, type NavMetrics, type NavPerformance, type NavPoint } from './navMath';
 
 const _mem = new Map<string, NavPoint>();   // clau: isin|date
@@ -221,13 +221,15 @@ export function daysBefore(iso: string, days: number): string {
 }
 
 /** Un fons per fila: els de la llista de l'assessor (encara que no tinguin preus) i qualsevol altre amb preus. */
+const STOCK_ISINS = new Set(STOCK_SOURCES.map(s => s.isin));
+
 export async function getNavSummary(asOf = new Date()): Promise<FundNavSummary[]> {
   const [monthly, counts] = await Promise.all([getMonthEndNavs(), getNavCounts()]);
   const by = groupByIsin(monthly);
   const isins = [...new Set([...ADVISOR_FUNDS.map(f => f.isin), ...by.keys()])];
   const rows = isins.map(isin => {
     const pts = by.get(isin) ?? [];
-    const metrics = computeNavMetrics(pts, asOf);
+    const metrics = computeNavMetrics(pts, asOf, undefined, { stock: STOCK_ISINS.has(isin) });
     // Les mètriques surten de l'últim preu de cada mes; el recompte, de tots els preus desats
     return { isin, ...nameFor(isin, pts), currency: pts.at(-1)?.currency ?? null, metrics: { ...metrics, points: counts.get(isin) ?? metrics.points } };
   });

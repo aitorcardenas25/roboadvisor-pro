@@ -1,13 +1,22 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 import CookieBanner from '@/components/CookieBanner';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+// Fonts desades al repositori (subconjunt llatí de Google Fonts, llicència OFL):
+// amb next/font/google el build depèn de fonts.googleapis.com i a vegades falla
+// a Vercel (va passar el 15 i el 16/12/2026 i no es va publicar la versió nova).
+const inter = localFont({ src: './fonts/Inter-latin.woff2', weight: '100 900', variable: '--font-inter', display: 'swap' });
 // Sistema de disseny A+B (2026-11-18): IBM Plex per a l'admin i les dades.
-const plex      = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex', display: 'swap' });
-const plexMono  = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono', display: 'swap' });
+const plex      = localFont({ src: './fonts/IBMPlexSans-latin.woff2', weight: '400 600', variable: '--font-plex', display: 'swap' });
+const plexMono  = localFont({
+  src: [
+    { path: './fonts/IBMPlexMono-400-latin.woff2', weight: '400' },
+    { path: './fonts/IBMPlexMono-500-latin.woff2', weight: '500' },
+  ],
+  variable: '--font-plex-mono', display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Factor OTC — Les teves finances i inversions, en un sol lloc',

@@ -36,6 +36,8 @@ function status(m: NavMetrics): { label: string; cls: string; hint: string } {
     const d = daysSince(m.lastDate);
     return { label: `No està al dia (${d} dies)`, cls: 'text-negative/90', hint: `L'últim preu és del ${fmtDate(m.lastDate!)}. Els preus s'actualitzen cada dia: si fa més de ${UPDATE_LAG_DAYS} dies, cal revisar-lo o entrar-lo a mà.` };
   }
+  if (m.note === 'stock') return { label: 'Acció', cls: 'text-ink-muted', hint: m.reason ?? '' };
+  if (m.note === 'young') return { label: 'Fons recent', cls: 'text-ink-muted', hint: m.reason ?? '' };
   if (a === 'incomplete') return { label: 'Falten preus', cls: 'text-warning', hint: m.reason ?? '' };
   return { label: 'A punt', cls: 'text-positive', hint: 'Es fa servir a les propostes' };
 }

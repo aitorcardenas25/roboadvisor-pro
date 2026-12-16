@@ -145,10 +145,20 @@ describe('computeNavMetrics', () => {
     expect(m.worst12M).toBeCloseTo((Math.pow(0.98, 12) - 1) * 100, 1);
   });
 
+  it('una acció no es marca com a sospitosa per una pujada forta d\'un dia', () => {
+    const pts = series(48, 0.005).map((p, i) => i === 30 ? { ...p, nav: p.nav * 1.6 } : p);
+    expect(computeNavMetrics(pts, asOf).reason).toMatch(/Variació sospitosa/);
+    const m = computeNavMetrics(pts, asOf, undefined, { stock: true });
+    expect(m.suspect).toEqual([]);
+    expect(m.note).toBe('stock');
+    expect(m.reason).toMatch(/només serveix per valorar/);
+  });
+
   it(`no es fa servir amb menys de ${MIN_YEARS_FOR_PROPOSALS} anys`, () => {
     const m = computeNavMetrics(series(24, 0.005), asOf);
     expect(m.usable).toBe(false);
-    expect(m.reason).toMatch(/Calen 3 anys/);
+    expect(m.reason).toMatch(/Fons recent: 2 anys d'històric; calen 3 anys/);
+    expect(m.note).toBe('young');
     expect(m.annualReturn).not.toBeNull();   // es mostra igualment
     expect(navPerformance(m)).toBeNull();
   });
