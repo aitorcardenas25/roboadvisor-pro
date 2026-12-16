@@ -125,6 +125,7 @@ export const NAV_SOURCES: FeedSource[] = [
   // (DNCA 138,20 i Invesco 40,03) i FT.com — coincideixen al cèntim.
   s('ES0164853006', 'yahoo', '0P0000XRHI.F'),   // CaixaBank Selección Tendencias Estándar
   s('ES0113693032', 'yahoo', '0P00000PJM.F'),   // CaixaBank Comunicación Mundial Estándar
+  s('ES0138615036', 'yahoo', '0P00000PAM.F'),   // CaixaBank Bolsa USA Estándar (16/12/2026: 27/11 = 37,63 desat, coincideix)
   s('LU1694789709', 'yahoo', '0P0001CH1B.F'),   // DNCA Invest Alpha Bonds N
   s('LU1775950980', 'yahoo', '0P0001DJU2.F'),   // Invesco Asian Equity Z
   s('LU0996179346', 'yahoo', '0P00012SL5.F|LU0996179346.LU'),   // Amundi S&P 500 Screened Index RE

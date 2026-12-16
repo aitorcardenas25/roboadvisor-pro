@@ -148,6 +148,34 @@ describe('runNavAutoUpdate (sense base de dades)', () => {
     expect((await getNavs('IE00B03HD191')).at(-1)).toMatchObject({ date: '2026-11-24', nav: 62.3694 });
   });
 
+  it('omple els dies que falten dins la finestra (font endarrerida) sense tocar els desats', async () => {
+    await upsertNavs([
+      { isin: 'IE00B03HD191', date: '2026-11-17', nav: 63.5, currency: 'EUR' },
+      { isin: 'IE00B03HD191', date: '2026-11-20', nav: 63.9, currency: 'EUR' },
+    ]);
+    const s = await runNavAutoUpdate('admin', { now: new Date('2026-11-25T12:00:00Z'), fetchFn: vanguardFetch([
+      { price: 63.4, asOfDate: '2026-11-17' }, { price: 63.6, asOfDate: '2026-11-18' }, { price: 63.7, asOfDate: '2026-11-19' },
+      { price: 63.9, asOfDate: '2026-11-20' }, { price: 64.1, asOfDate: '2026-11-24' },
+    ]) });
+    const f = s.funds.find(x => x.isin === 'IE00B03HD191')!;
+    expect(f.status).toBe('updated');
+    expect(f.added).toBe(3);   // 18 i 19 (forats) + 24 (nou)
+    expect((await getNavs('IE00B03HD191')).map(n => [n.date, n.nav])).toEqual([
+      ['2026-11-17', 63.5], ['2026-11-18', 63.6], ['2026-11-19', 63.7], ['2026-11-20', 63.9], ['2026-11-24', 64.1],
+    ]);
+  });
+
+  it('no omple un forat amb un preu que salta massa respecte dels dies del costat', async () => {
+    await upsertNavs([
+      { isin: 'IE00B03HD191', date: '2026-11-17', nav: 100, currency: 'EUR' },
+      { isin: 'IE00B03HD191', date: '2026-11-20', nav: 100, currency: 'EUR' },
+    ]);
+    await runNavAutoUpdate('admin', { now: new Date('2026-11-25T12:00:00Z'), fetchFn: vanguardFetch([
+      { price: 75, asOfDate: '2026-11-18' }, { price: 100.5, asOfDate: '2026-11-19' }, { price: 100, asOfDate: '2026-11-20' },
+    ]) });
+    expect((await getNavs('IE00B03HD191')).map(n => n.date)).toEqual(['2026-11-17', '2026-11-19', '2026-11-20']);
+  });
+
   it('no desa res si la font no coincideix amb l\'històric (una altra classe)', async () => {
     await upsertNavs([{ isin: 'IE00B03HD191', date: '2026-11-16', nav: 64.2997, currency: 'EUR' }]);
     const s = await runNavAutoUpdate('admin', { now: new Date('2026-11-25T12:00:00Z'), fetchFn: vanguardFetch([
