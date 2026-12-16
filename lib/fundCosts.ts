@@ -75,6 +75,8 @@ export interface FundCostRow {
   transferSells: number;         // vendes que són traspassos (poden estar exemptes)
   pendingExit: PendingExit | null;
   missingPrice: boolean;         // algun dia sense preu: el cost acumulat pot quedar curt
+  /** Posició oberta sense cap valor liquidatiu: no es pot calcular (no és un 0). */
+  noPrices:   boolean;
 }
 
 export interface CostReport {
@@ -93,10 +95,12 @@ export interface CostReport {
     entryEstimated: number;
     exitEstimated:  number;
     recordedCommissions: number;
+    unallocatedCommissions: number; // de les registrades, les d'operacions sense fons assignat
     pendingExitFee: number;
   };
   missingTer: string[];          // fons sense TER amb font (fora del total)
   missingFees: string[];         // fons sense comissions puntuals verificades
+  missingPrices: string[];       // fons oberts sense cap valor liquidatiu (fora del total)
   /** Referència informativa: TER mitjà dels fons indexats del catàleg (no és una recomanació). */
   reference: { equityTer: number; bondTer: number; annualCost: number | null; count: number };
 }
@@ -140,7 +144,8 @@ function exitFifo(h: CostHolding, txs: CostTx[], fees: OneOffFees | null, today:
     const d = t.date.slice(0, 10);
     if (t.operationType === 'buy') {
       lots.push({ date: d, qty: t.quantity });
-      if (entry && entry.kind === 'fixa' && entry.pct > 0) entryEstimated += t.totalEur * entry.pct / 100;
+      // Si l'operació ja té comissió registrada, aquesta mana (no es compta dues vegades).
+      if (entry && entry.kind === 'fixa' && entry.pct > 0 && !(t.commission > 0)) entryEstimated += t.totalEur * entry.pct / 100;
       continue;
     }
     const transfer = isTransferNote(t.notes);
@@ -154,7 +159,7 @@ function exitFifo(h: CostHolding, txs: CostTx[], fees: OneOffFees | null, today:
       if (lot.qty <= 1e-9) lots.shift();
     }
     // Els traspassos poden estar exempts segons el fons de destinació: no es compten.
-    if (exit && exit.kind === 'fixa' && exit.pct > 0 && !transfer) {
+    if (exit && exit.kind === 'fixa' && exit.pct > 0 && !transfer && !(t.commission > 0)) {
       const price = t.quantity > 0 ? t.totalEur / t.quantity : t.priceEur;
       const qty = exit.withinDays ? young : t.quantity;
       exitEstimated += qty * price * exit.pct / 100;
@@ -196,6 +201,7 @@ export function buildCostReport(holdings: CostHolding[], txs: CostTx[], navs: Na
     const lastNav = list?.length ? navOnOrBefore(list, today) : null;
     const qtyNow = hs.reduce((s, h) => s + h.quantity, 0);
     const value = r2(lastNav ? qtyNow * lastNav.nav : 0);
+    const noPrices = qtyNow > 1e-9 && !lastNav;
 
     // Cost continu, dia a dia
     const byYear: Record<string, number> = {};
@@ -244,17 +250,17 @@ export function buildCostReport(holdings: CostHolding[], txs: CostTx[], navs: Na
     rows.push({
       holdingIds: hs.map(h => h.id), isin, name: hs[0].assetName,
       ter: t?.ter ?? null, terSource: t?.source ?? null, value,
-      annualCost: t ? r2(value * t.ter / 100) : null,
-      ytdCost: t ? (byYear[year] ?? 0) : null,
-      byYear, totalCost: t ? r2(total) : null, fees,
+      annualCost: t && !noPrices ? r2(value * t.ter / 100) : null,
+      ytdCost: t && !noPrices ? (byYear[year] ?? 0) : null,
+      byYear, totalCost: t && !noPrices ? r2(total) : null, fees,
       entryEstimated: r2(entryEstimated), exitEstimated: r2(exitEstimated),
       recordedCommissions: recordedOf(hs.map(h => h.id)), transferSells,
-      pendingExit, missingPrice,
+      pendingExit, missingPrice: missingPrice || noPrices, noPrices,
     });
   }
   rows.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
 
-  const known = rows.filter(r => r.ter !== null);
+  const known = rows.filter(r => r.ter !== null && !r.noPrices);
   const value = r2(known.reduce((s, r) => s + r.value, 0));
   const annualCost = r2(known.reduce((s, r) => s + (r.annualCost ?? 0), 0));
   const byYear: Record<string, number> = {};
@@ -281,11 +287,14 @@ export function buildCostReport(holdings: CostHolding[], txs: CostTx[], navs: Na
       tenYears: r2(annualCost * 10),
       entryEstimated: r2(rows.reduce((s, r) => s + r.entryEstimated, 0)),
       exitEstimated: r2(rows.reduce((s, r) => s + r.exitEstimated, 0)),
-      recordedCommissions: r2(rows.reduce((s, r) => s + r.recordedCommissions, 0) + stocks.reduce((s, x) => s + x.recordedCommissions, 0)),
+      // Totes les operacions de compra i venda, també les que no estan lligades a cap posició
+      recordedCommissions: r2(txs.filter(t => t.operationType === 'buy' || t.operationType === 'sell').reduce((s, t) => s + (t.commission || 0), 0)),
+      unallocatedCommissions: r2(txs.filter(t => !t.holdingId && (t.operationType === 'buy' || t.operationType === 'sell')).reduce((s, t) => s + (t.commission || 0), 0)),
       pendingExitFee: r2(rows.reduce((s, r) => s + (r.pendingExit?.fee ?? 0), 0)),
     },
     missingTer: rows.filter(r => r.ter === null).map(r => r.name),
     missingFees: rows.filter(r => !r.fees).map(r => r.name),
+    missingPrices: rows.filter(r => r.noPrices).map(r => r.name),
     reference: { equityTer: ref.equityTer, bondTer: ref.bondTer, annualCost: refCost === null || value <= 0 ? null : r2(refCost), count: ref.count },
   };
 }

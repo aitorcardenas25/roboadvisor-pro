@@ -146,3 +146,32 @@ describe('Dades oficials de les comissions puntuals', () => {
     expect(a.bondTer).toBeLessThan(0.5);
   });
 });
+
+describe('Revisió: casos límit', () => {
+  it('un fons obert sense cap preu no surt com a 0 €: queda fora del total i es diu', () => {
+    const r = buildCostReport([holding('a', CAIXA, 10)], [tx('a', 'buy', '2025-01-01', 10, 10)], [], '2025-06-30');
+    expect(r.rows[0].noPrices).toBe(true);
+    expect(r.rows[0].annualCost).toBeNull();
+    expect(r.rows[0].ytdCost).toBeNull();
+    expect(r.missingPrices).toEqual(['Fons a']);
+    expect(r.totals.weightedTer).toBeNull();
+  });
+
+  it('compta les comissions d\'operacions sense posició assignada', () => {
+    const r = buildCostReport([holding('a', AMUNDI, 10)], [
+      tx('a', 'buy', '2025-02-01', 10, 100, 2),
+      { operationType: 'buy', date: '2025-03-01', quantity: 1, priceEur: 100, totalEur: 100, commission: 25 },
+    ], flatNavs(AMUNDI, '2025-01-01', '2025-12-31', 100), '2025-12-31');
+    expect(r.totals.recordedCommissions).toBe(27);
+    expect(r.totals.unallocatedCommissions).toBe(25);
+  });
+
+  it('si la comissió de reemborsament ja està registrada, no s\'estima un altre cop', () => {
+    const r = buildCostReport([holding('a', CAIXA, 0)], [
+      tx('a', 'buy', '2025-03-01', 100, 10),
+      tx('a', 'sell', '2025-03-10', 100, 10, 40),
+    ], flatNavs(CAIXA, '2025-01-01', '2025-12-31', 10), '2025-12-31');
+    expect(r.rows[0].exitEstimated).toBe(0);
+    expect(r.totals.recordedCommissions).toBe(40);
+  });
+});

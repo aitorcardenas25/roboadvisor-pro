@@ -149,6 +149,9 @@ export default function PortfolioCosts({ url, audience = 'client' }: { url: stri
             </table>
           </div>
           <p className="text-ink-muted text-[11px] mt-2">Toca un fons per veure la font oficial de cada comissió i el cost de cada any.</p>
+          {report.missingPrices.length > 0 && (
+            <p className="text-warning text-[11px] mt-1">Sense valors liquidatius a l&apos;app (no es pot calcular el cost; no compten al total): {report.missingPrices.join(', ')}.</p>
+          )}
           {report.missingTer.length > 0 && (
             <p className="text-warning text-[11px] mt-1">Sense TER oficial encara (no compten al total): {report.missingTer.join(', ')}.</p>
           )}
@@ -180,8 +183,12 @@ export default function PortfolioCosts({ url, audience = 'client' }: { url: stri
               <tr className="border-b border-line"><td className="py-2 text-ink-soft">Subscripció estimada (comissions fixes del fons)</td><td className="py-2 text-right tabular-nums text-ink">{eur2(t.entryEstimated)}</td></tr>
               <tr className="border-b border-line"><td className="py-2 text-ink-soft">Reemborsament estimat (vendes amb comissió)</td><td className="py-2 text-right tabular-nums text-ink">{eur2(t.exitEstimated)}</td></tr>
               <tr><td className="py-2 text-ink-soft">Registrades a les operacions (bròquer o banc)</td><td className="py-2 text-right tabular-nums text-ink">{eur2(t.recordedCommissions)}</td></tr>
+              {t.unallocatedCommissions > 0 && (
+                <tr><td className="pb-2 pl-3 text-ink-muted text-[11px]" colSpan={2}>Inclou {eur2(t.unallocatedCommissions)} d&apos;operacions sense fons assignat.</td></tr>
+              )}
             </tbody>
           </table>
+          <p className="text-ink-muted text-[11px] mt-2">Si una operació ja té la comissió registrada, no se n&apos;afegeix cap estimació: no es compta dues vegades.</p>
           {t.pendingExitFee > 0 && (
             <p className="text-warning text-[11px] mt-2">
               Si avui venguessis les participacions més recents d&apos;alguns fons, pagaries uns {eur2(t.pendingExitFee)} de comissió de reemborsament. El detall és a cada fons.
@@ -222,10 +229,10 @@ function FundRows({ r, year, open, onToggle }: { r: FundCostRow; year: string; o
             <svg className={`w-3 h-3 mt-0.5 flex-shrink-0 text-ink-muted transition-transform ${open ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
             <span>{r.name}</span>
           </span>
-          {r.value <= 0 && <span className="text-ink-muted"> (venut)</span>}
+          {r.noPrices ? <span className="text-warning"> (sense preus)</span> : r.value <= 0 && <span className="text-ink-muted"> (venut)</span>}
         </td>
         <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">{r.ter !== null ? pct(r.ter) : <span className="text-warning">Pendent</span>}</td>
-        <td className="py-2 px-2 text-right tabular-nums hidden sm:table-cell">{eur(r.value)}</td>
+        <td className="py-2 px-2 text-right tabular-nums hidden sm:table-cell">{r.noPrices ? '—' : eur(r.value)}</td>
         <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">{r.ytdCost !== null ? eur2(r.ytdCost) : '—'}</td>
         <td className="py-2 px-2 text-right tabular-nums hidden sm:table-cell">{r.annualCost !== null ? eur2(r.annualCost) : '—'}</td>
         <td className="py-2 px-2 hidden md:table-cell">{r.fees ? feeLabel(r.fees.entry) : <span className="text-ink-muted">Pendent</span>}</td>
