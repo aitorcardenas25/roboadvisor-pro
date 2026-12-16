@@ -264,8 +264,8 @@ export interface NavMetrics {
   stale:          boolean;         // l'últim preu té més de STALE_DAYS dies
   usable:         boolean;         // es fa servir a les propostes
   reason:         string | null;   // per què no és usable
-  /** 'stock': acció d'un client (només es valora); 'young': fons amb menys anys de vida que els que calen. */
-  note?:          'stock' | 'young';
+  /** 'stock': acció d'un client (només es valora); 'short': històric sense forats però de menys anys dels que calen. */
+  note?:          'stock' | 'short';
 }
 
 export interface SuspectMove { date: string; from: number; to: number; change: number }
@@ -381,12 +381,13 @@ export function computeNavMetrics(points: Pick<NavPoint, 'date' | 'nav'>[], asOf
     note = 'stock';
   } else if (suspect.length) reason = `Variació sospitosa del ${suspect[0].change} % el ${fmtDate(suspect[0].date)}: comprova el preu`;
   else if (months < minMonths) {
-    // Tot l'històric és dins la finestra i no hi falta cap mes: el fons és jove, no hi falten dades
-    const young = !missingMonths.length && monthly[0].month === win[0].month;
-    reason = young
-      ? `Fons recent: ${yearsTxt} anys d'històric; calen ${MIN_YEARS_FOR_PROPOSALS} anys per fer-lo servir a les propostes`
+    // Històric seguit (sense forats) però curt: sovint és un fons recent. No se'n sap la
+    // data de llançament, així que es diu des de quan hi ha preus, no que sigui nou.
+    const short = !missingMonths.length && monthly[0].month === win[0].month;
+    reason = short
+      ? `Històric de ${yearsTxt} anys (preus des del ${fmtDate(sorted[0].date)}); calen ${MIN_YEARS_FOR_PROPOSALS} anys per fer-lo servir a les propostes`
       : `Calen ${MIN_YEARS_FOR_PROPOSALS} anys de preus mensuals; n'hi ha ${yearsTxt}`;
-    if (young) note = 'young';
+    if (short) note = 'short';
   }
   else if (missingMonths.length) reason = `Falten preus de ${missingMonths.length} ${missingMonths.length === 1 ? 'mes' : 'mesos'}`;
 

@@ -157,8 +157,8 @@ describe('computeNavMetrics', () => {
   it(`no es fa servir amb menys de ${MIN_YEARS_FOR_PROPOSALS} anys`, () => {
     const m = computeNavMetrics(series(24, 0.005), asOf);
     expect(m.usable).toBe(false);
-    expect(m.reason).toMatch(/Fons recent: 2 anys d'històric; calen 3 anys/);
-    expect(m.note).toBe('young');
+    expect(m.reason).toMatch(/Històric de 2 anys \(preus des del .*\); calen 3 anys/);
+    expect(m.note).toBe('short');
     expect(m.annualReturn).not.toBeNull();   // es mostra igualment
     expect(navPerformance(m)).toBeNull();
   });
