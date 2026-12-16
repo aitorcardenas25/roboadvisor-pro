@@ -29,6 +29,7 @@ import { showDrawdownsByDefault, type FundDrawdowns as FundDD } from '@/lib/draw
 import { allocationBreakdown, assetTypeLabel, classifyFund, managementLabel } from '@/lib/fundClassification';
 import { FactsheetModal } from '@/components/FundFactsheet';
 import { OpenReviewsNotice, ReviewRequestModal, useOpenReviews, type ReviewFund } from '@/components/client/ReviewRequest';
+import PortfolioCosts from '@/components/PortfolioCosts';
 
 // ── Formatters ─────────────────────────────────────────────────────────────
 
@@ -1011,7 +1012,7 @@ function EmptyPortfolio({ name }: { name: string }) {
 // MAIN PAGE
 // ─────────────────────────────────────────────────────────────────────────────
 
-type Tab = 'overview' | 'posicions' | 'moviments' | 'informes' | 'fiscal' | 'notes';
+type Tab = 'overview' | 'posicions' | 'costos' | 'moviments' | 'informes' | 'fiscal' | 'notes';
 
 export default function ClientCarteraPage() {
   const { data: session, status } = useSession();
@@ -1036,7 +1037,7 @@ export default function ClientCarteraPage() {
   // Enllaços directes a una pestanya (?tab=informes, des de "Des de la teva última visita")
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
-    if (t && (['overview', 'posicions', 'moviments', 'informes', 'fiscal', 'notes'] as string[]).includes(t)) setTab(t as Tab);
+    if (t && (['overview', 'posicions', 'costos', 'moviments', 'informes', 'fiscal', 'notes'] as string[]).includes(t)) setTab(t as Tab);
   }, []);
 
   useEffect(() => {
@@ -1104,6 +1105,7 @@ export default function ClientCarteraPage() {
   const TABS: { id: Tab; label: string; cnt?: number }[] = [
     { id: 'overview',  label: 'Resum'                                         },
     { id: 'posicions', label: 'Posicions',  cnt: activeHoldings.length        },
+    { id: 'costos',    label: 'Costos'                                        },
     { id: 'moviments', label: 'Moviments',  cnt: portfolio.transactions.length || undefined },
     { id: 'informes',  label: 'Informes'                                       },
     // Fiscalitat: la pestanya sempre hi és. Mentre l'informe IRPF estigui amagat
@@ -1336,6 +1338,9 @@ export default function ClientCarteraPage() {
         )}
 
         {/* ── INFORMES ── */}
+        {/* ── COSTOS ── */}
+        {tab === 'costos' && <PortfolioCosts url="/api/client/portfolio/costs" />}
+
         {tab === 'informes' && <ReportsSection portfolioId={portfolio.id} />}
 
         {/* FISCALITAT */}
