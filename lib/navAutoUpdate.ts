@@ -136,6 +136,12 @@ async function firstStoredDate(isin: string): Promise<string | null> {
 type Rates = (currency: string) => Promise<Map<string, number>>;
 
 /** Passa a EUR (canvi del BCE) els preus d'una font que no cotitza en la moneda desada. */
+/** Dilluns a divendres (els fons i les borses no publiquen preu el cap de setmana). */
+function isWeekday(iso: string): boolean {
+  const d = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return d !== 0 && d !== 6;
+}
+
 async function convert(pts: FeedPoint[], storedCurrency: string, rates: Rates): Promise<FeedPoint[]> {
   if (!pts.some(p => p.currency !== storedCurrency)) return pts;
   if (storedCurrency !== 'EUR') {
@@ -174,6 +180,20 @@ async function updateOne(
         }
       }
     }
+    // Forats: dies dins la finestra que la font ja publica però que no es van desar
+    // perquè la font anava endarrerida aquell dia (Yahoo, Cobas…). Només s'hi
+    // afegeixen els dies que falten; els desats no es toquen (poden estar ajustats).
+    let gapsAdded = 0;
+    if (last && !backfill && !src.adjustDistributions) {
+      const have = new Set((await getNavs(src.isin, ctx.since)).map(p => p.date));
+      const cand = feed.points.filter(p => p.date >= ctx.since && p.date < last.date && !have.has(p.date) && isWeekday(p.date));
+      if (cand.length) {
+        const maxGap = (STOCK_ISINS.has(src.isin) ? MAX_DAILY_JUMP_STOCK : MAX_DAILY_JUMP) * 2;
+        const gaps = (await convert(cand, storedCurrency, rates)).filter(p => Math.abs(p.nav / last.nav - 1) <= maxGap);
+        if (gaps.length) await upsertNavs(gaps.map(p => ({ isin: src.isin, date: p.date, nav: p.nav, currency: p.currency, name })));
+        gapsAdded = gaps.length;
+      }
+    }
     // Control de qualitat 2: un salt de més del 15 % d'un dia per l'altre no es desa
     let prev = backfill ? undefined : last?.nav;
     // Accions: marge ampli (poden pujar o baixar molt en un dia). Fons (també els de Yahoo): 15 %.
@@ -188,7 +208,7 @@ async function updateOne(
     if (!pts.length) {
       const latestSeen = feed.points.at(-1)?.date ?? last?.date ?? null;
       const stale = !latestSeen || workdaysAfter(latestSeen, ctx.today) > STALE_WORKDAYS;
-      return { update: { ...base, status: stale ? 'stale' : 'up_to_date',
+      return { update: { ...base, added: gapsAdded, status: stale ? 'stale' : 'up_to_date',
         ...(stale ? { message: latestSeen ? `la gestora encara no ha publicat preus posteriors al ${latestSeen}` : 'la font no ha retornat cap preu' } : {}) } };
     }
     // Classes de distribució: ajustar l'històric pels dividends nous
@@ -216,7 +236,7 @@ async function updateOne(
     }
     const stale = workdaysAfter(latest.date, ctx.today) > STALE_WORKDAYS;
     return {
-      update: { ...base, status: stale ? 'stale' : 'updated', added: rows.length, lastDate: latest.date,
+      update: { ...base, status: stale ? 'stale' : 'updated', added: rows.length + gapsAdded, lastDate: latest.date,
         ...(stale ? { message: `l'últim preu publicat és del ${latest.date}` }
           : backfill ? { message: `històric carregat des del ${rows[0].date} (${rows.length} dies)` } : {}) },
       latest,
