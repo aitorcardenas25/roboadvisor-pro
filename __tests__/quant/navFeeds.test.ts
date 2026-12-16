@@ -74,6 +74,22 @@ describe('fonts', () => {
     expect(r.points).toEqual([{ date: '2026-11-23', nav: 190.207249, currency: 'EUR' }]);
   });
 
+  it('Cobas: llegeix el fitxer oficial diari (tots els dies feiners, sense caps de setmana)', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('COBAS_INTERNACIONAL_C');
+    ws.addRows([['Fecha', 'Liquidativo'], ['2026/11/20', '190.000000'], ['2026/11/21', '189.990000'], ['2026/11/22', '189.980000'], ['2026/11/23', '190.207249'], ['2026/11/24', '191.5']]);
+    const xlsx = Buffer.from(await wb.xlsx.writeBuffer());
+    const urls: string[] = [];
+    const fetchFn = (async (u: string | URL | Request) => { urls.push(String(u)); return res(xlsx); }) as typeof fetch;
+    const r = await fetchFeed({ isin: 'ES0119199000', provider: 'cobas', key: 'Cobas Internacional', shareClass: 'C' }, ctx({ fetchFn }));
+    expect(urls[0]).toMatch(/cobas-static-content\.s3.*Cobas\+Internacional\/Clase\+C\/internacional-diario\.xlsx$/);
+    expect(r.points).toEqual([
+      { date: '2026-11-20', nav: 190, currency: 'EUR' },
+      { date: '2026-11-23', nav: 190.207249, currency: 'EUR' },
+      { date: '2026-11-24', nav: 191.5, currency: 'EUR' },
+    ]);
+  });
+
   it('una moneda forçada substitueix la de la font', async () => {
     const xml = `<?xml version="1.0"?><ss:Workbook xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><ss:Worksheet ss:Name="Historical"><ss:Table>
       <ss:Row><ss:Cell><ss:Data ss:Type="String">As Of</ss:Data></ss:Cell><ss:Cell><ss:Data ss:Type="String">Currency</ss:Data></ss:Cell><ss:Cell><ss:Data ss:Type="String">NAV per Share</ss:Data></ss:Cell></ss:Row>

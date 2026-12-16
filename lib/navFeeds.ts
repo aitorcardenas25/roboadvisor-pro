@@ -466,7 +466,49 @@ async function horos(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
   return { points: j.map(x => ({ date: parseFeedDate(x.dateAsString ?? '') ?? '', nav: Number(x.price), currency: 'EUR' })).filter(p => p.date && p.nav > 0) };
 }
 
+/** Fitxer oficial d'històric diari de Cobas (classe C) per a cada fons, dins de cobas-static-content (S3). */
+const COBAS_DAILY: Record<string, string> = {
+  'Cobas Internacional': 'Cobas+Internacional/Clase+C/internacional',
+  'Cobas Iberia': 'Cobas+Iberia/Clase+C/iberia',
+  'Cobas Selección': 'Cobas+Seleccion/Clase+C/seleccion',
+  'Cobas Grandes Compañías': 'Cobas+Grandes+Companias/Clase+C/grandes',
+  'Cobas Renta': 'Cobas+Renta/renta',
+};
+const COBAS_DAILY_BASE = 'https://cobas-static-content.s3.eu-west-1.amazonaws.com/documentos/cobas/Documentos+web+publica+Yuri+-+ESP/Fondos+de+inversion/';
+
+/**
+ * Fitxer «diario» de Cobas: files [Fecha "aaaa/mm/dd", Liquidativo "195.881080"].
+ * Porta també dissabtes i diumenges (Cobas periodifica cada dia natural); es
+ * descarten perquè l'històric desat només té dies feiners.
+ */
+export function parseCobasDaily(sheets: Sheet[]): FeedPoint[] {
+  const rows = sheets[0]?.rows ?? [];
+  const out: FeedPoint[] = [];
+  for (const r of rows) {
+    const m = /^(\d{4})[/-](\d{2})[/-](\d{2})$/.exec(String(r[0] ?? '').trim());
+    const nav = Number(String(r[1] ?? '').replace(',', '.'));
+    if (!m || !(nav > 0)) continue;
+    const date = `${m[1]}-${m[2]}-${m[3]}`;
+    const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    out.push({ date, nav, currency: 'EUR' });
+  }
+  return out;
+}
+
 async function cobas(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
+  // 1r: fitxer oficial d'històric diari (tots els dies: no deixa forats si un dia falla)
+  const path = src.shareClass === 'C' || src.key === 'Cobas Renta' ? COBAS_DAILY[src.key] : undefined;
+  if (path) {
+    try {
+      const points = parseCobasDaily(readSheets(await download(ctx, `${COBAS_DAILY_BASE}${path}-diario.xlsx`)));
+      if (points.length) return { points };
+    } catch { /* es prova la pàgina de valors liquidatius */ }
+  }
+  return cobasLatest(src, ctx);
+}
+
+async function cobasLatest(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
   // La pàgina de valors liquidatius porta les dades de cada classe en un JSON:
   // {"name":"Cobas Internacional FI Clase C", ..., "product_profit_info":{"liquidative_value":"190,207249 €", ..., "liquidative_date":"23-11-2026"}}
   // Només dona l'últim valor publicat (Cobas publica amb 1-2 dies de retard).
