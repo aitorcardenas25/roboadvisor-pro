@@ -466,7 +466,49 @@ async function horos(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
   return { points: j.map(x => ({ date: parseFeedDate(x.dateAsString ?? '') ?? '', nav: Number(x.price), currency: 'EUR' })).filter(p => p.date && p.nav > 0) };
 }
 
+/** Fitxer oficial d'històric diari de Cobas (classe C) per a cada fons, dins de cobas-static-content (S3). */
+const COBAS_DAILY: Record<string, string> = {
+  'Cobas Internacional': 'Cobas+Internacional/Clase+C/internacional',
+  'Cobas Iberia': 'Cobas+Iberia/Clase+C/iberia',
+  'Cobas Selección': 'Cobas+Seleccion/Clase+C/seleccion',
+  'Cobas Grandes Compañías': 'Cobas+Grandes+Companias/Clase+C/grandes',
+  'Cobas Renta': 'Cobas+Renta/renta',
+};
+const COBAS_DAILY_BASE = 'https://cobas-static-content.s3.eu-west-1.amazonaws.com/documentos/cobas/Documentos+web+publica+Yuri+-+ESP/Fondos+de+inversion/';
+
+/**
+ * Fitxer «diario» de Cobas: files [Fecha "aaaa/mm/dd", Liquidativo "195.881080"].
+ * Porta també dissabtes i diumenges (Cobas periodifica cada dia natural); es
+ * descarten perquè l'històric desat només té dies feiners.
+ */
+export function parseCobasDaily(sheets: Sheet[]): FeedPoint[] {
+  const rows = sheets[0]?.rows ?? [];
+  const out: FeedPoint[] = [];
+  for (const r of rows) {
+    const m = /^(\d{4})[/-](\d{2})[/-](\d{2})$/.exec(String(r[0] ?? '').trim());
+    const nav = Number(String(r[1] ?? '').replace(',', '.'));
+    if (!m || !(nav > 0)) continue;
+    const date = `${m[1]}-${m[2]}-${m[3]}`;
+    const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    out.push({ date, nav, currency: 'EUR' });
+  }
+  return out;
+}
+
 async function cobas(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
+  // 1r: fitxer oficial d'històric diari (tots els dies: no deixa forats si un dia falla)
+  const path = src.shareClass === 'C' || src.key === 'Cobas Renta' ? COBAS_DAILY[src.key] : undefined;
+  if (path) {
+    try {
+      const points = parseCobasDaily(readSheets(await download(ctx, `${COBAS_DAILY_BASE}${path}-diario.xlsx`)));
+      if (points.length) return { points };
+    } catch { /* es prova la pàgina de valors liquidatius */ }
+  }
+  return cobasLatest(src, ctx);
+}
+
+async function cobasLatest(src: FeedSource, ctx: FeedContext): Promise<FeedResult> {
   // La pàgina de valors liquidatius porta les dades de cada classe en un JSON:
   // {"name":"Cobas Internacional FI Clase C", ..., "product_profit_info":{"liquidative_value":"190,207249 €", ..., "liquidative_date":"23-11-2026"}}
   // Només dona l'últim valor publicat (Cobas publica amb 1-2 dies de retard).
@@ -575,20 +617,79 @@ export async function ecbUsdRates(ctx: FeedContext, from: string): Promise<Map<s
   return ecbRates(ctx, 'USD', from);
 }
 
-/** Unitats de `currency` per euro segons el BCE (data → canvi) entre dues dates. */
+/**
+ * Unitats de `currency` per euro (data → canvi) entre dues dates.
+ *
+ * Font principal: el canvi oficial del BCE (data-api.ecb.europa.eu). Si no respon
+ * (el 16/12/2026 va fer fallar 26 fons i accions en dòlars), es proven per ordre:
+ * Frankfurter (publica els mateixos canvis de referència del BCE) i, com a últim
+ * recurs, el tancament diari de Yahoo Finance (EURUSD=X, gairebé igual al del BCE).
+ */
 export async function ecbRates(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error(`moneda desconeguda: ${currency}`);
+  const sources: [string, (ctx: FeedContext, cur: string, from: string) => Promise<Map<string, number>>][] = [
+    ['BCE', ratesFromEcb], ['Frankfurter (BCE)', ratesFromFrankfurter], ['Yahoo Finance', ratesFromYahoo],
+  ];
+  const errors: string[] = [];
+  for (const [label, fn] of sources) {
+    try {
+      const m = await fn(ctx, currency, from);
+      if (m.size) {
+        if (errors.length) console.warn(`[navFeeds] canvi ${currency}/EUR des de ${label} (${errors.join(' · ')})`);
+        return m;
+      }
+      errors.push(`${label}: sense dades`);
+    } catch (e) {
+      errors.push(`${label}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  throw new Error(`no s'ha pogut obtenir el canvi ${currency}/EUR (${errors.join(' · ')})`);
+}
+
+async function ratesFromEcb(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
   const csv = await downloadText(ctx, `https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${from}&endPeriod=${ctx.today}&format=csvdata`);
   const lines = csv.trim().split(/\r?\n/);
   const head = lines[0].split(',');
   const di = head.indexOf('TIME_PERIOD'), vi = head.indexOf('OBS_VALUE');
   const out = new Map<string, number>();
+  if (di < 0 || vi < 0) return out;
   for (const l of lines.slice(1)) {
     const c = l.split(',');
     const v = Number(c[vi]);
     if (c[di] && v > 0) out.set(c[di], v);
   }
   return out;
+}
+
+/** Frankfurter: canvis de referència del BCE. Es demana per anys perquè la resposta no sigui massa gran. */
+async function ratesFromFrankfurter(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let start = from; start <= ctx.today;) {
+    const y = Number(start.slice(0, 4));
+    const end = `${y}-12-31` < ctx.today ? `${y}-12-31` : ctx.today;
+    const j = await downloadJson(ctx, `https://api.frankfurter.dev/v1/${start}..${end}?base=EUR&symbols=${currency}`) as
+      { rates?: Record<string, Record<string, number>> };
+    for (const [d, r] of Object.entries(j?.rates ?? {})) {
+      const v = Number(r?.[currency]);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v > 0) out.set(d, v);
+    }
+    start = `${y + 1}-01-01`;
+  }
+  return out;
+}
+
+/** Yahoo Finance: tancament diari de EUR<moneda>=X (unitats de la moneda per euro). */
+async function ratesFromYahoo(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
+  const p1 = Math.floor(Date.parse(`${from}T00:00:00Z`) / 1000);
+  const p2 = Math.floor(Date.parse(`${ctx.today}T23:59:59Z`) / 1000);
+  let lastErr: unknown;
+  for (const host of ['query2', 'query1']) {
+    try {
+      const j = await downloadJson(ctx, `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(`EUR${currency}=X`)}?period1=${p1}&period2=${p2}&interval=1d&includePrePost=false`);
+      return new Map(parseYahooChart(j).filter(p => p.date < ctx.today).map(p => [p.date, p.nav]));
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('finance.yahoo.com: sense canvi');
 }
 
 /** Passa un preu en USD a EUR amb el canvi del mateix dia o, si no n'hi ha, del dia publicat anterior (fins a 7 dies). */
