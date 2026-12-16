@@ -575,20 +575,79 @@ export async function ecbUsdRates(ctx: FeedContext, from: string): Promise<Map<s
   return ecbRates(ctx, 'USD', from);
 }
 
-/** Unitats de `currency` per euro segons el BCE (data → canvi) entre dues dates. */
+/**
+ * Unitats de `currency` per euro (data → canvi) entre dues dates.
+ *
+ * Font principal: el canvi oficial del BCE (data-api.ecb.europa.eu). Si no respon
+ * (el 16/12/2026 va fer fallar 26 fons i accions en dòlars), es proven per ordre:
+ * Frankfurter (publica els mateixos canvis de referència del BCE) i, com a últim
+ * recurs, el tancament diari de Yahoo Finance (EURUSD=X, gairebé igual al del BCE).
+ */
 export async function ecbRates(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error(`moneda desconeguda: ${currency}`);
+  const sources: [string, (ctx: FeedContext, cur: string, from: string) => Promise<Map<string, number>>][] = [
+    ['BCE', ratesFromEcb], ['Frankfurter (BCE)', ratesFromFrankfurter], ['Yahoo Finance', ratesFromYahoo],
+  ];
+  const errors: string[] = [];
+  for (const [label, fn] of sources) {
+    try {
+      const m = await fn(ctx, currency, from);
+      if (m.size) {
+        if (errors.length) console.warn(`[navFeeds] canvi ${currency}/EUR des de ${label} (${errors.join(' · ')})`);
+        return m;
+      }
+      errors.push(`${label}: sense dades`);
+    } catch (e) {
+      errors.push(`${label}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  throw new Error(`no s'ha pogut obtenir el canvi ${currency}/EUR (${errors.join(' · ')})`);
+}
+
+async function ratesFromEcb(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
   const csv = await downloadText(ctx, `https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${from}&endPeriod=${ctx.today}&format=csvdata`);
   const lines = csv.trim().split(/\r?\n/);
   const head = lines[0].split(',');
   const di = head.indexOf('TIME_PERIOD'), vi = head.indexOf('OBS_VALUE');
   const out = new Map<string, number>();
+  if (di < 0 || vi < 0) return out;
   for (const l of lines.slice(1)) {
     const c = l.split(',');
     const v = Number(c[vi]);
     if (c[di] && v > 0) out.set(c[di], v);
   }
   return out;
+}
+
+/** Frankfurter: canvis de referència del BCE. Es demana per anys perquè la resposta no sigui massa gran. */
+async function ratesFromFrankfurter(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let start = from; start <= ctx.today;) {
+    const y = Number(start.slice(0, 4));
+    const end = `${y}-12-31` < ctx.today ? `${y}-12-31` : ctx.today;
+    const j = await downloadJson(ctx, `https://api.frankfurter.dev/v1/${start}..${end}?base=EUR&symbols=${currency}`) as
+      { rates?: Record<string, Record<string, number>> };
+    for (const [d, r] of Object.entries(j?.rates ?? {})) {
+      const v = Number(r?.[currency]);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v > 0) out.set(d, v);
+    }
+    start = `${y + 1}-01-01`;
+  }
+  return out;
+}
+
+/** Yahoo Finance: tancament diari de EUR<moneda>=X (unitats de la moneda per euro). */
+async function ratesFromYahoo(ctx: FeedContext, currency: string, from: string): Promise<Map<string, number>> {
+  const p1 = Math.floor(Date.parse(`${from}T00:00:00Z`) / 1000);
+  const p2 = Math.floor(Date.parse(`${ctx.today}T23:59:59Z`) / 1000);
+  let lastErr: unknown;
+  for (const host of ['query2', 'query1']) {
+    try {
+      const j = await downloadJson(ctx, `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(`EUR${currency}=X`)}?period1=${p1}&period2=${p2}&interval=1d&includePrePost=false`);
+      return new Map(parseYahooChart(j).filter(p => p.date < ctx.today).map(p => [p.date, p.nav]));
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('finance.yahoo.com: sense canvi');
 }
 
 /** Passa un preu en USD a EUR amb el canvi del mateix dia o, si no n'hi ha, del dia publicat anterior (fins a 7 dies). */

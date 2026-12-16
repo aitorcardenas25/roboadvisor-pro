@@ -1,6 +1,6 @@
 // Preus diaris de les accions i ETF que els clients tenen al bròquer (Trade Republic).
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parseYahooChart, toEur, fetchFeed, NAV_SOURCES, STOCK_SOURCES, type FeedContext } from '@/lib/navFeeds';
+import { parseYahooChart, toEur, fetchFeed, ecbRates, NAV_SOURCES, STOCK_SOURCES, type FeedContext } from '@/lib/navFeeds';
 import { needsBackfill, runNavAutoUpdate } from '@/lib/navAutoUpdate';
 import { upsertNavs, getNavs, __resetNavsForTests } from '@/lib/fundNavs';
 
@@ -111,5 +111,53 @@ describe('runNavAutoUpdate amb accions (sense base de dades)', () => {
     expect(f.status).toBe('updated');
     expect(f.added).toBe(1);
     expect((await getNavs('SE0012570448')).at(-1)).toMatchObject({ date: '2026-12-02', nav: 0.3 });
+  });
+});
+
+describe('canvi de moneda quan el BCE no respon (regressió 16/12/2026)', () => {
+  const ctx = (fetchFn: typeof fetch): FeedContext => ({ since: '2026-12-01', today: '2026-12-16', fetchFn, timeoutMs: 50 });
+
+  it('si el BCE no respon a temps, fa servir Frankfurter (canvis del BCE)', async () => {
+    const fetchFn = (async (u: string | URL | Request) => {
+      const url = String(u);
+      if (url.includes('data-api.ecb.europa.eu')) return new Promise<Response>(() => {});
+      if (url.includes('api.frankfurter.dev/v1/2026-12-10..2026-12-16') && url.includes('symbols=USD')) {
+        return res(JSON.stringify({ base: 'EUR', rates: { '2026-12-11': { USD: 1.05 }, '2026-12-14': { USD: 1.06 } } }));
+      }
+      return res('no', 404);
+    }) as typeof fetch;
+    const r = await ecbRates(ctx(fetchFn), 'USD', '2026-12-10');
+    expect([...r]).toEqual([['2026-12-11', 1.05], ['2026-12-14', 1.06]]);
+  });
+
+  it('demana Frankfurter per anys quan l\'històric és llarg', async () => {
+    const urls: string[] = [];
+    const fetchFn = (async (u: string | URL | Request) => {
+      const url = String(u);
+      if (url.includes('data-api.ecb.europa.eu')) return res('error', 503);
+      urls.push(url);
+      const d = url.match(/v1\/(\d{4}-\d{2}-\d{2})/)![1];
+      return res(JSON.stringify({ rates: { [d]: { USD: 1.1 } } }));
+    }) as typeof fetch;
+    const r = await ecbRates(ctx(fetchFn), 'USD', '2025-06-02');
+    expect(urls.map(u => u.match(/v1\/([^?]+)/)![1])).toEqual(['2025-06-02..2025-12-31', '2026-01-01..2026-12-16']);
+    expect(r.size).toBe(2);
+  });
+
+  it('si tampoc respon Frankfurter, fa servir el tancament de Yahoo (EURUSD=X)', async () => {
+    const fetchFn = (async (u: string | URL | Request) => {
+      const url = String(u);
+      if (url.includes('finance.yahoo.com') && url.includes(encodeURIComponent('EURUSD=X'))) {
+        return res(chart('USD', [['2026-12-12', 1.051], ['2026-12-15', 1.062]], 'Europe/London'));
+      }
+      return res('error', 503);
+    }) as typeof fetch;
+    const r = await ecbRates(ctx(fetchFn), 'USD', '2026-12-10');
+    expect(r.get('2026-12-15')).toBe(1.062);
+  });
+
+  it('si no respon cap font, l\'error diu què ha fallat a cada una', async () => {
+    const fetchFn = (async () => res('error', 503)) as unknown as typeof fetch;
+    await expect(ecbRates(ctx(fetchFn), 'USD', '2026-12-10')).rejects.toThrow(/BCE: .*503.*Frankfurter.*Yahoo/);
   });
 });
