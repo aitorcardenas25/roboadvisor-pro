@@ -1,0 +1,15 @@
+{
+  "nom": "FACTOR OTC",
+  "usuari": "@el_teu_usuari",
+  "colors": {
+    "fons": "#f4f5f2",
+    "fosc": "#0d1f1a",
+    "verd": "#2d6a4f",
+    "or": "#c9a84c",
+    "vermell": "#c8453b",
+    "suau": "#5f6b67",
+    "linia": "#dde1df"
+  },
+  "font": "Inter",
+  "peu": "Contingut educatiu. No és una recomanació d'inversió."
+}
