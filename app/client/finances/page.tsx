@@ -9,6 +9,8 @@ import FinancesForm from '@/components/finances/FinancesForm';
 import MyDataCard from '@/components/finances/MyDataCard';
 import PasswordCard from '@/components/finances/PasswordCard';
 import OneOffExpenses from '@/components/finances/OneOffExpenses';
+import SpendingDashboard from '@/components/finances/SpendingDashboard';
+import BankImport from '@/components/finances/BankImport';
 import { analyzeBudget } from '@/lib/budget';
 import { useClientName } from '@/components/client/ClientPreview';
 
@@ -27,6 +29,7 @@ export default function ClientFinancesPage() {
   const [error, setError]     = useState('');
   const [editing, setEditing] = useState(false);
   const [saved, setSaved]     = useState(false);
+  const [openCats, setOpenCats] = useState(false);
 
   useEffect(() => {
     fetch('/api/client/finances')
@@ -64,17 +67,24 @@ export default function ClientFinancesPage() {
         {!loading && !error && (
           <div className="space-y-6">
             {editing ? (
-              <FinancesForm data={data ?? {}}
-                onSaved={d => { setData(d); setEditing(false); setSaved(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              <FinancesForm data={data ?? {}} openCategories={openCats}
+                onSaved={d => { setData(d); setEditing(false); setOpenCats(false); setSaved(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                 onCancel={hasBudget(data ?? {}) ? () => setEditing(false) : undefined} />
             ) : (
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => { setEditing(true); setSaved(false); }}
+                <button type="button" onClick={() => { setEditing(true); setOpenCats(false); setSaved(false); }}
                   className="px-4 py-2 rounded-lg bg-subtle text-ink text-sm hover:bg-subtle-strong">
                   Editar les meves dades
                 </button>
                 {saved && <span className="text-positive/80 text-sm" role="status">Dades desades.</span>}
               </div>
+            )}
+            {!editing && (
+              <SpendingDashboard data={data ?? {}}
+                onEditCategories={() => { setOpenCats(true); setEditing(true); setSaved(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+            )}
+            {!editing && (
+              <BankImport mode="client" hasSummary={!!(data ?? {}).bankSummary} onDataChange={d => setData(d)} />
             )}
             {!editing && hasBudget(data ?? {}) && (
               <OneOffExpenses endpoint="/api/client/expenses" data={data ?? {}} onChange={d => setData(d)} />

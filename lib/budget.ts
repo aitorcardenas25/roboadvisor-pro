@@ -194,6 +194,8 @@ export const NEXT_STEP_TEXT: Record<NextStep, { title: string; detail: string }>
 export const FINANCE_FIELDS = [
   'monthlyNetIncome', 'monthlyOtherIncome', 'monthlyFixedExpenses', 'monthlyVariableExpenses', 'monthlyDebtPayments',
   'monthlyExpenses', 'currentSavings', 'employmentType', 'goals', 'oneOffExpenses',
+  // Dashboard de despesa (lib/spending.ts): desglossament declarat i totals aprovats de l'extracte
+  'spendingByCategory', 'otherIncomeSources', 'bankSummary',
 ] as const;
 
 export function pickFinanceFields(q?: Record<string, unknown> | null): Record<string, unknown> {

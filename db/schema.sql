@@ -475,3 +475,15 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
   END LOOP;
 END $$;
+
+-- Extractes del banc pendents de revisió (migració 2026-12-22_bank_imports.sql)
+CREATE TABLE IF NOT EXISTS bank_imports (
+  user_id       TEXT        PRIMARY KEY,
+  uploaded_by   TEXT        NOT NULL CHECK (uploaded_by IN ('client','admin')),
+  uploaded_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  file_count    INTEGER     NOT NULL DEFAULT 1,
+  transactions  JSONB       NOT NULL DEFAULT '[]'::jsonb
+);
+ALTER TABLE bank_imports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON bank_imports FROM anon, authenticated;

@@ -407,3 +407,18 @@ export async function sendMonthlyDigestSummaryToAdmin(month: string, sent: strin
     ${small('Per apagar aquest correu: MONTHLY_CLIENT_EMAIL=off a Vercel.')}`;
   return deliver(ADMIN_EMAIL, subject, base(subject, body));
 }
+
+/**
+ * Un client ha pujat l'extracte del banc: l'Aitor l'ha de revisar i aprovar
+ * abans que el client vegi la despesa real. El correu no porta cap moviment.
+ */
+export async function sendBankImportToAdmin(r: { name: string; email: string | null; txCount: number; period: string }): Promise<EmailResult> {
+  const subject = `Extracte del banc per revisar: ${r.name}`;
+  const body = `
+    ${h2('Un client ha pujat l\'extracte del banc')}
+    ${p_(`<strong>${esc(r.name)}</strong>${r.email ? ` (${esc(r.email)})` : ''} ha pujat ${r.txCount} moviments (${esc(r.period)}).`)}
+    ${p_('Revisa les categories i aprova-ho. Fins llavors el client només veu «pendent de revisió».')}
+    ${button(`${appUrl()}/admin`, 'Revisar l\'extracte')}
+    ${small('Per privacitat, aquest correu no inclou cap moviment.')}`;
+  return deliver(ADMIN_EMAIL, subject, base(subject, body));
+}
