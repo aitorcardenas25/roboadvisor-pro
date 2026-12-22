@@ -3,7 +3,7 @@
 // Formulari perquè el client ompli el pressupost i els objectius des del portal,
 // sense haver de baixar i omplir l'Excel. Desa a PUT /api/client/finances.
 import { useState } from 'react';
-import { DECLARABLE_KEYS, SPENDING_CATEGORIES } from '@/lib/spending';
+import { DECLARABLE_KEYS, SPENDING_CATEGORIES, formTotals, parseFormNumber } from '@/lib/spending';
 
 interface IncomeRow { label: string; amount: string }
 
@@ -70,15 +70,15 @@ export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api
   const [incomes, setIncomes] = useState<IncomeRow[]>(() => Array.isArray(data.otherIncomeSources)
     ? (data.otherIncomeSources as { label?: string; amount?: number }[]).map(r => ({ label: r.label ?? '', amount: str(r.amount) })) : []);
 
-  const parse = (v: string) => { const t = v.trim().replace(',', '.'); return t === '' ? null : Number(t); };
-  const catSum = (kind: 'fixa' | 'variable') => DECLARABLE_KEYS.filter(k => SPENDING_CATEGORIES[k].kind === kind)
-    .reduce((s, k) => s + (parse(cats[k]) ?? 0), 0);
+  const parse = parseFormNumber;
+  // Els totals es calculen a lib/spending.ts (les mateixes funcions que fa servir el servidor en desar).
+  const totals = formTotals(cats, incomes);
   const catsFilled = showCats && DECLARABLE_KEYS.some(k => cats[k].trim() !== '');
   const incomesFilled = incomes.some(r => r.label.trim() || r.amount.trim());
   const computed: Record<string, number | undefined> = {
-    monthlyFixedExpenses:    catsFilled ? Math.round(catSum('fixa') * 100) / 100 : undefined,
-    monthlyVariableExpenses: catsFilled ? Math.round(catSum('variable') * 100) / 100 : undefined,
-    monthlyOtherIncome:      incomesFilled ? Math.round(incomes.reduce((s, r) => s + (parse(r.amount) ?? 0), 0) * 100) / 100 : undefined,
+    monthlyFixedExpenses:    catsFilled ? totals.fixed : undefined,
+    monthlyVariableExpenses: catsFilled ? totals.variable : undefined,
+    monthlyOtherIncome:      incomesFilled ? totals.otherIncome : undefined,
   };
 
   const hasOldTotal = typeof data.monthlyExpenses === 'number' && data.monthlyFixedExpenses === undefined;
@@ -214,7 +214,7 @@ export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api
         {!showCats && <p className="text-ink-muted text-xs">Si ho desglosses (menjar, oci, transport…), el dashboard et mostrarà el % de cada cosa i les fixes i variables se sumaran soles.</p>}
         {showCats && (
           <>
-            <p className="text-ink-muted text-xs mb-3">Una mitjana al mes. Deixa en blanc el que no tinguis. Fixes ara: {catSum('fixa').toLocaleString('ca-ES')} € · variables: {catSum('variable').toLocaleString('ca-ES')} €.</p>
+            <p className="text-ink-muted text-xs mb-3">Una mitjana al mes. Deixa en blanc el que no tinguis. Fixes ara: {totals.fixed.toLocaleString('ca-ES')} € · variables: {totals.variable.toLocaleString('ca-ES')} €.</p>
             {(['fixa', 'variable'] as const).map(kind => (
               <div key={kind} className="mb-3">
                 <p className="text-ink-muted text-xs uppercase tracking-wide mb-1.5">{kind === 'fixa' ? 'Necessitats (compten com a fixes)' : 'Variables'}</p>

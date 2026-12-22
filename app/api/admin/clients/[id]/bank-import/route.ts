@@ -82,7 +82,9 @@ export async function PATCH(req: NextRequest, { params }: P) {
   const next = { ...(lead.questionnaireData ?? {}), bankSummary: summary };
   if (!(await saveLeadQuestionnaire(lead.id, next))) return NextResponse.json({ error: 'No s\'han pogut desar els totals' }, { status: 500 });
   // Els moviments ja no calen: només queden els totals per mes i categoria.
-  await deletePendingImport(g.client.id);
+  if (!(await deletePendingImport(g.client.id))) {
+    return NextResponse.json({ error: 'Els totals s\'han desat, però els moviments no s\'han pogut esborrar. Torna a prémer «Aprovar» o «Descartar».' }, { status: 500 });
+  }
   logAuditEvent('client.bank_import_approved', {
     userId: g.actor.id, userEmail: g.actor.email, resource: lead.id,
     metadata: { clientId: g.client.id, txCount: txs.length, months: summary.months.length },
@@ -95,7 +97,7 @@ export async function DELETE(req: NextRequest, { params }: P) {
   if ('error' in g) return g.error;
   const what = req.nextUrl.searchParams.get('que');
   if (what === 'pendent') {
-    await deletePendingImport(g.client.id);
+    if (!(await deletePendingImport(g.client.id))) return NextResponse.json({ error: 'No s\'ha pogut esborrar' }, { status: 500 });
     logAuditEvent('client.bank_import_deleted', { userId: g.actor.id, userEmail: g.actor.email, metadata: { by: 'admin', clientId: g.client.id, what } });
     return NextResponse.json({ pending: null });
   }

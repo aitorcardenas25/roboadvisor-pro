@@ -79,6 +79,9 @@ export default function SpendingDashboard({ data, audience = 'client', onEditCat
             <div className={`${card} md:col-span-3`}>
               <h3 className="text-ink-soft text-xs mb-4">En què se&apos;n van <span className="text-ink-muted">(% sobre el total de despesa)</span></h3>
               <Bars bars={v.spending} empty="Sense despeses en aquest període." />
+              {v.credits > 0 && (
+                <p className="text-ink-muted text-xs mt-3">Devolucions de compres d&apos;un altre mes: −{eur(v.credits)}, ja restades del total de despeses.</p>
+              )}
               {v.coarse && (
                 <p className="text-ink-muted text-xs mt-4">
                   {you ? 'Només tenim el total de fixes i variables. ' : 'El client només ha donat fixes i variables. '}

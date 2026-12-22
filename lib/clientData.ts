@@ -4,7 +4,7 @@
 // Lògica pura: les rutes d'API fan l'autenticació i la persistència.
 import { z } from 'zod';
 import { privacyContactEmail } from './betaConsent';
-import { DECLARABLE_KEYS, sumDeclared, type DeclarableCategory } from './spending';
+import { DECLARABLE_KEYS, sumDeclared, sumIncomeSources, type DeclarableCategory } from './spending';
 
 const MAX_EUR = 10_000_000;
 // null = esborrar el camp ("no ho sé"); undefined = no tocar-lo.
@@ -66,7 +66,7 @@ export function applyFinanceUpdate(existing: Record<string, unknown> | null | un
   }
   // Altres ingressos amb nom: el total d'altres ingressos n'és la suma.
   if (Array.isArray(update.otherIncomeSources)) {
-    if (update.otherIncomeSources.length) out.monthlyOtherIncome = Math.round(update.otherIncomeSources.reduce((s, x) => s + x.amount, 0) * 100) / 100;
+    if (update.otherIncomeSources.length) out.monthlyOtherIncome = sumIncomeSources(update.otherIncomeSources);
     else delete out.otherIncomeSources;
   }
   if (typeof out.monthlyFixedExpenses === 'number' && typeof out.monthlyVariableExpenses === 'number') {

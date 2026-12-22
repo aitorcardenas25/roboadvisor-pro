@@ -24,6 +24,7 @@ const fromDb = (r: DbRow): PendingImport => ({
 });
 
 const _mem = new Map<string, PendingImport>();
+let _failNextDelete = false;
 
 export async function getPendingImport(userId: string): Promise<PendingImport | null> {
   const db = getDb();
@@ -76,7 +77,10 @@ export async function updatePendingTransactions(userId: string, txs: BankTx[], n
 
 export async function deletePendingImport(userId: string): Promise<boolean> {
   const db = getDb();
-  if (!db) return _mem.delete(userId) || true;
+  if (!db) {
+    if (_failNextDelete) { _failNextDelete = false; return false; }
+    _mem.delete(userId); return true;
+  }
   const { error } = await db.from('bank_imports').delete().eq('user_id', userId);
   if (error) { console.error('[bank-imports] no s\'ha pogut esborrar:', error.message); return false; }
   return true;
@@ -88,4 +92,6 @@ export function approvedSummary(existing: unknown, txs: BankTx[], now = new Date
   return { approvedAt: now.toISOString(), months: mergeMonths(prev, summarizeMonths(txs)) };
 }
 
-export function __resetBankImportsForTests() { _mem.clear(); }
+export function __resetBankImportsForTests() { _mem.clear(); _failNextDelete = false; }
+/** Tests: la propera eliminació falla (com si la BD donés error). */
+export function __failNextDeleteForTests() { _failNextDelete = true; }

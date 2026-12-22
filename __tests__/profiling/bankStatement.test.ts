@@ -174,6 +174,22 @@ describe('mergeTransactions', () => {
     const b = [tx({ description: 'TRANSFERENCIA RECIBIDA', amount: 500, date: '2026-11-06', kind: 'ingres', category: 'transferencies' })];
     const m = mergeTransactions([a, b]);
     expect(m.every(t => t.kind === 'excloure' && t.category === 'traspas')).toBe(true);
+    expect(m.every(t => t.review)).toBe(true);           // l'Aitor ho confirma
+  });
+
+  it('una compra i un Bizum rebut del mateix import NO es tracten com a traspàs', () => {
+    const a = [tx({ description: 'MERCADONA', amount: -50, category: 'supermercat', date: '2026-11-05' }),
+               tx({ description: 'BIZUM RECIBIDO', amount: 50, kind: 'ingres', category: 'bizum', date: '2026-11-06' })];
+    const b = [tx({ description: 'BIZUM ENVIADO', amount: -50, category: 'bizum', date: '2026-11-06' })];
+    const m = mergeTransactions([a, b]);
+    expect(m.filter(t => t.kind === 'excloure')).toHaveLength(0);
+  });
+
+  it('dues transferències del MATEIX fitxer no es tracten com a traspàs propi', () => {
+    const a = [tx({ description: 'TRANSFERENCIA A JOAN', amount: -80, date: '2026-11-05' }),
+               tx({ description: 'TRANSFERENCIA DE MARIA', amount: 80, kind: 'ingres', category: 'transferencies', date: '2026-11-06' })];
+    const m = mergeTransactions([a, [tx({ description: 'ALTRE', amount: -1 })]]);
+    expect(m.filter(t => t.kind === 'excloure')).toHaveLength(0);
   });
 });
 

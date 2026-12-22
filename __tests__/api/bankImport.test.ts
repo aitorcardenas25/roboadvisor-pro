@@ -27,7 +27,7 @@ vi.mock('@/lib/leads', () => ({
 
 import { GET as clientGET, POST as clientPOST, DELETE as clientDELETE } from '@/app/api/client/bank-import/route';
 import { GET as adminGET, PUT as adminPUT, PATCH as adminPATCH, POST as adminPOST } from '@/app/api/admin/clients/[id]/bank-import/route';
-import { __resetBankImportsForTests, getPendingImport } from '@/lib/bankImports';
+import { __resetBankImportsForTests, __failNextDeleteForTests, getPendingImport } from '@/lib/bankImports';
 import { sendBankImportToAdmin } from '@/lib/emails';
 
 const req = (method: string, body?: unknown, url = 'http://x') => {
@@ -78,6 +78,17 @@ describe('extracte del banc', () => {
     expect(s.months[0].spending).toEqual({ supermercat: 54.3, restaurants: 15 });
     expect(s.months[0].income).toEqual({ sou: 1850 });
     expect(JSON.stringify(leads.data)).not.toMatch(/MERCADONA|NOMINA|BIZUM/);
+  });
+
+  it('si no es poden esborrar els moviments, l\'aprovació no diu que tot ha anat bé', async () => {
+    as('pol', 'client');
+    await clientPOST(req('POST', { transactions: txs, consent: true }));
+    as('aitor', 'admin');
+    __failNextDeleteForTests();
+    const r = await adminPATCH(req('PATCH', {}), P);
+    expect(r.status).toBe(500);
+    expect((await r.json()).error).toMatch(/no s'han pogut esborrar/);
+    expect(await getPendingImport('pol')).not.toBeNull();
   });
 
   it('un admin limitat no veu ni toca els moviments (tampoc a la vista del client)', async () => {

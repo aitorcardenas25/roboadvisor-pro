@@ -300,25 +300,33 @@ export function rowsToTransactions(rows: string[][]): ParseResult {
 export function mergeTransactions(lists: BankTx[][]): BankTx[] {
   const seen = new Set<string>();
   const all: BankTx[] = [];
-  for (const list of lists) {
+  const origin = new Map<string, number>();       // id → fitxer d'on ve
+  lists.forEach((list, file) => {
     const inThisFile = new Set<string>();
     for (const t of list) {
       const key = `${t.date}|${t.amount}|${norm(t.description)}`;
       if (seen.has(key) && !inThisFile.has(key)) { all.push({ ...t, kind: 'excloure', category: 'duplicat', review: undefined }); continue; }
       seen.add(key); inThisFile.add(key);
-      all.push({ ...t });
+      const copy = { ...t };
+      origin.set(copy.id, file);
+      all.push(copy);
     }
-  }
+  });
   if (lists.length > 1) {
-    const isTransfer = (t: BankTx) => /TRANSF|TRASP|BIZUM/.test(norm(t.description));
+    // Només es fa parella si: fitxers diferents (comptes diferents), mateix import
+    // amb signe contrari, ≤ 3 dies, i TOTS DOS conceptes diuen transferència o
+    // traspàs (un Bizum o una compra amb el mateix import no és un traspàs propi).
+    // Es deixen marcats «per revisar» perquè l'Aitor ho confirmi.
+    const isTransfer = (t: BankTx) => /TRANSF|TRASP/.test(norm(t.description));
     const used = new Set<string>();
     for (const out of all) {
-      if (out.amount >= 0 || out.kind === 'excloure' || used.has(out.id)) continue;
+      if (out.amount >= 0 || out.kind === 'excloure' || used.has(out.id) || !isTransfer(out)) continue;
       const day = Date.parse(out.date);
       const pair = all.find(t => !used.has(t.id) && t.id !== out.id && t.kind !== 'excloure' && t.amount === -out.amount
-        && Math.abs(Date.parse(t.date) - day) <= 3 * 86_400_000 && (isTransfer(t) || isTransfer(out)));
+        && origin.get(t.id) !== origin.get(out.id) && isTransfer(t)
+        && Math.abs(Date.parse(t.date) - day) <= 3 * 86_400_000);
       if (pair) {
-        for (const t of [out, pair]) { t.kind = 'excloure'; t.category = 'traspas'; t.review = undefined; used.add(t.id); }
+        for (const t of [out, pair]) { t.kind = 'excloure'; t.category = 'traspas'; t.review = true; used.add(t.id); }
       }
     }
   }

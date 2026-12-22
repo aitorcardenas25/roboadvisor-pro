@@ -1,6 +1,6 @@
 // Dashboard de «Les meves finances» (lib/spending.ts) i desglossament declarat (lib/clientData.ts).
 import { describe, it, expect } from 'vitest';
-import { declaredView, bankView, monthlyTotals, variableGap, sumDeclared, type BankSummary } from '@/lib/spending';
+import { declaredView, bankView, monthlyTotals, variableGap, sumDeclared, formTotals, type BankSummary } from '@/lib/spending';
 import { FinanceUpdateSchema, applyFinanceUpdate } from '@/lib/clientData';
 
 describe('declaredView', () => {
@@ -70,6 +70,18 @@ describe('bankView', () => {
     ]);
   });
 
+  it('una devolució més gran que la despesa del mes resta del total (no es perd)', () => {
+    const s: BankSummary = { approvedAt: '', months: [
+      { month: '2026-12', income: { sou: 1000 }, spending: { supermercat: 200, compres: -100 }, excluded: 0, txCount: 3, partial: false },
+    ] };
+    const v = bankView(s, '2026-12')!;
+    expect(v.totalSpending).toBe(100);
+    expect(v.saved).toBe(900);
+    expect(v.credits).toBe(100);
+    expect(v.spending.map(b => [b.key, b.pct])).toEqual([['supermercat', 100]]);
+    expect(monthlyTotals(s)[0].spending).toBe(100);
+  });
+
   it('declarat vs real (despesa variable)', () => {
     const g = variableGap({ monthlyVariableExpenses: 100 }, summary)!;
     expect(g.real).toBe(170);    // (200 + 100 + 40) / 2
@@ -95,6 +107,13 @@ describe('desglossament declarat al formulari', () => {
     const out = applyFinanceUpdate({ spendingByCategory: { oci: 1 }, monthlyFixedExpenses: 500, monthlyVariableExpenses: 100 }, FinanceUpdateSchema.parse({ spendingByCategory: {} }));
     expect(out.spendingByCategory).toBeUndefined();
     expect(out.monthlyFixedExpenses).toBe(500);
+  });
+
+  it('el formulari i el servidor fan servir els mateixos totals', () => {
+    const t = formTotals({ habitatge: '600', oci: '80,5', restaurants: '' }, [{ amount: '150' }, { amount: '60,25' }]);
+    expect(t).toEqual({ fixed: 600, variable: 80.5, anyCategory: true, otherIncome: 210.25 });
+    const out = applyFinanceUpdate({}, FinanceUpdateSchema.parse({ spendingByCategory: { habitatge: 600, oci: 80.5 }, otherIncomeSources: [{ label: 'a', amount: 150 }, { label: 'b', amount: 60.25 }] }));
+    expect([out.monthlyFixedExpenses, out.monthlyVariableExpenses, out.monthlyOtherIncome]).toEqual([t.fixed, t.variable, t.otherIncome]);
   });
 
   it('altres ingressos amb nom: el total n\'és la suma', () => {

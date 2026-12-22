@@ -75,6 +75,8 @@ export interface DashboardView {
   savedPct:      number | null;           // % dels ingressos
   /** El client no ha desglossat la despesa per categories */
   coarse:        boolean;
+  /** Categories amb saldo negatiu (devolucions de compres d'un altre mes): ja restades del total */
+  credits:       number;
 }
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -108,6 +110,29 @@ export function sumDeclared(cats: Partial<Record<string, number>> | undefined): 
     if (SPENDING_CATEGORIES[k].kind === 'fixa') fixed += v; else variable += v;
   }
   return { fixed: round(fixed, 2), variable: round(variable, 2), any };
+}
+
+/** Text d'un camp del formulari → número (coma o punt decimal); null si és buit. */
+export function parseFormNumber(v: string): number | null {
+  const t = v.trim().replace(',', '.');
+  return t === '' ? null : Number(t);
+}
+
+/**
+ * Totals que el formulari mostra mentre s'omple i que el servidor desa:
+ * les mateixes funcions (sumDeclared i sumIncomeSources) a tots dos llocs.
+ */
+export function formTotals(cats: Record<string, string>, incomes: { amount: string }[]): { fixed: number; variable: number; anyCategory: boolean; otherIncome: number } {
+  const parsed: Record<string, number> = {};
+  for (const [k, v] of Object.entries(cats)) { const n = parseFormNumber(v); if (n !== null && Number.isFinite(n)) parsed[k] = n; }
+  const d = sumDeclared(parsed);
+  return { fixed: d.fixed, variable: d.variable, anyCategory: d.any,
+    otherIncome: sumIncomeSources(incomes.map(r => ({ amount: parseFormNumber(r.amount) ?? 0 }))) };
+}
+
+/** Suma dels altres ingressos amb nom (2 decimals). */
+export function sumIncomeSources(rows: { amount: number }[]): number {
+  return round(rows.reduce((s, r) => s + (Number.isFinite(r.amount) ? r.amount : 0), 0), 2);
 }
 
 /**
@@ -158,7 +183,7 @@ export function declaredView(q: Record<string, unknown>): DashboardView | null {
     income: bars(inc, totalIncome), spending: bars(sp, totalSpending),
     totalIncome: round(totalIncome, 2), totalSpending: round(totalSpending, 2),
     saved, savedPct: totalIncome > 0 ? round((saved / totalIncome) * 100) : null,
-    coarse: !d.any,
+    coarse: !d.any, credits: 0,
   };
 }
 
@@ -184,16 +209,21 @@ export function bankView(summary: BankSummary | undefined | null, month: string 
   }
   const incEntries: [string, string, number][] = [...inc].map(([k, v]) => [k, (INCOME_SOURCES as Record<string, string>)[k] ?? k, v]);
   const spEntries: [string, string, number][] = [...sp].map(([k, v]) => [k, categoryLabel(k), v]);
-  const totalIncome = incEntries.reduce((s, [, , a]) => s + Math.max(0, a), 0);
-  const totalSpending = spEntries.reduce((s, [, , a]) => s + Math.max(0, a), 0);
+  // Totals amb signe: una categoria negativa (devolució d'una compra d'un altre
+  // mes) resta de la despesa. Les barres només mostren les positives i els %
+  // es calculen sobre aquestes; la resta surt a «credits».
+  const totalIncome = incEntries.reduce((s, [, , a]) => s + a, 0);
+  const totalSpending = spEntries.reduce((s, [, , a]) => s + a, 0);
+  const grossSpending = spEntries.reduce((s, [, , a]) => s + Math.max(0, a), 0);
+  const credits = round(grossSpending - totalSpending, 2);
   const saved = round(totalIncome - totalSpending, 2);
   return {
     source: 'banc',
     period: month === 'mitjana' ? (n === 1 ? monthLabel(pick[0].month) : `Mitjana de ${n} mesos`) : monthLabel(month),
-    income: bars(incEntries, totalIncome), spending: bars(spEntries, totalSpending),
+    income: bars(incEntries, totalIncome), spending: bars(spEntries, grossSpending),
     totalIncome: round(totalIncome, 2), totalSpending: round(totalSpending, 2),
     saved, savedPct: totalIncome > 0 ? round((saved / totalIncome) * 100) : null,
-    coarse: false,
+    coarse: false, credits,
   };
 }
 
@@ -202,8 +232,8 @@ export function monthlyTotals(summary: BankSummary | undefined | null): { month:
   return (summary?.months ?? []).map(m => ({
     month: m.month,
     label: monthLabel(m.month),
-    income: round(Object.values(m.income).reduce<number>((s, v) => s + Math.max(0, v ?? 0), 0), 2),
-    spending: round(Object.values(m.spending).reduce<number>((s, v) => s + Math.max(0, v ?? 0), 0), 2),
+    income: round(Object.values(m.income).reduce<number>((s, v) => s + (v ?? 0), 0), 2),
+    spending: round(Object.values(m.spending).reduce<number>((s, v) => s + (v ?? 0), 0), 2),
     partial: m.partial,
   }));
 }
