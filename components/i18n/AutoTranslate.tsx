@@ -82,12 +82,24 @@ export default function AutoTranslate() {
     if (document.title) document.title = toSpanish(document.title);
     html.dataset.i18nReady = '1';
 
+    // Treure de la memòria els nodes que ja no són a la pàgina (en canviar de
+    // pàgina o tancar finestres), perquè les llistes no creixin sense parar.
+    const prune = () => {
+      texts.forEach((_, node) => { if (!node.isConnected) texts.delete(node); });
+      attrs.forEach((_, el) => { if (!el.isConnected) attrs.delete(el); });
+    };
+    let sawRemoval = false;
+    let lastPrune = 0;
+
     const observer = new MutationObserver(records => {
       for (const r of records) {
+        if (r.removedNodes.length) sawRemoval = true;
         if (r.type === 'characterData') doText(r.target as Text);
         else if (r.type === 'attributes') doAttrs(r.target as Element);
         else r.addedNodes.forEach(walk);
       }
+      const now = Date.now();
+      if (sawRemoval && now - lastPrune > 5000) { prune(); sawRemoval = false; lastPrune = now; }
     });
     observer.observe(document.body, {
       subtree: true, childList: true, characterData: true,
