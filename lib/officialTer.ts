@@ -63,6 +63,8 @@ export const OFFICIAL_TER: Record<string, OfficialTer> = {
   ES0113693032: { ter: 2.03, source: 'CaixaBank AM, KID oficial (DFI 31/12/2023, el més recent publicat a caixabank.es) consultat 15/12/2026 (costos corrents)' },
   LU0996179346: { ter: 0.25, source: 'Amundi, web oficial del fons consultat 15/12/2026 (costos de gestió i altres costos administratius o de funcionament)' },
   LU1694789709: { ter: 0.91, source: "DNCA, KID oficial (vàlid des del 16/04/2026) consultat 15/12/2026 (costos corrents; a part hi ha comissió d'èxit)" },
+  LU0292109690: { ter: 0.85, source: 'Xtrackers (DWS), KIID oficial (exacte a 01/12/2026) consultat 16/12/2026 (despeses corrents)' },
+  DE0009848119: { ter: 1.45, source: 'DWS, KID oficial (exacte a 07/12/2026) consultat 16/12/2026 (costos corrents)' },
   LU0625737910: { ter: 0.68, source: 'Pictet AM, KID oficial (16/10/2026) consultat 15/12/2026 (costos corrents)' },
   // No és document de la gestora: font Morningstar, acceptada per l'Aitor el 15/12/2026.
   IE00B3VXGD32: { ter: 1.6, source: "Morningstar (despeses corrents) consultat 15/12/2026; la web de la gestora no era accessible; a part hi ha comissió d'èxit" },
