@@ -138,7 +138,7 @@ export const ALTERNATE_CLASSES: UniverseFund[] = [
 // CaixaBank mostra que el fons dels EUA és l'Amundi Index S&P 500 RE
 // (LU0996179346), no CaixaBank Bolsa USA.
 export const CLIENT_HELD_FUNDS: UniverseFund[] = [
-  { isin: 'ES0164853006', name: 'CaixaBank Selección Tendencias FI Clase Estándar',        category: 'Mixt flexible global (fons de fons)' },
+  { isin: 'ES0164853006', name: 'CaixaBank Selección Tendencias FI Clase Estándar',        category: 'RV Global (fons de fons temàtics)', srri: 4 }, // risc 4/7: KID CaixaBank AM i Morningstar (23/12/2026)
   { isin: 'ES0113693032', name: 'CaixaBank Comunicación Mundial FI Clase Estándar',        category: 'RV Tecnologia i comunicacions' },
   { isin: 'LU0996179346', name: 'Amundi Index S&P 500 RE-C EUR',                         category: 'RV EUA (indexat)' },
   { isin: 'LU1694789709', name: 'DNCA Invest Alpha Bonds N EUR',                          category: 'RF Global flexible' },

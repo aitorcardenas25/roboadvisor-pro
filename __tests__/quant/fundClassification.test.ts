@@ -23,6 +23,14 @@ describe('Classificació dels fons (gestió activa/passiva, renda fixa/variable)
     expect(assetTypeLabel(unknown)).toBe('Sense classificar');
   });
 
+  it('Selección Tendencias és renda variable activa, no mixt (regressió 2026-12-23)', () => {
+    // Fons de fons de borsa: CNMV 30/06/2026 96,6 % en fons de RV; Morningstar 91,4 % accions.
+    const c = classifyFund('ES0164853006');
+    expect(c).toMatchObject({ management: 'activa', assetType: 'renda_variable', equityPct: 100 });
+    expect(c.approx).toBeFalsy();
+    expect(assetTypeLabel(c)).toBe('Renda variable');
+  });
+
   it('informes antics sense ISIN: troba el fons pel nom exacte', () => {
     expect(classifyFund('', '', 'Cobas Internacional FI Clase C')).toMatchObject({ management: 'activa', assetType: 'renda_variable', source: 'llista' });
   });
