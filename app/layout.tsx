@@ -3,6 +3,8 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 import CookieBanner from '@/components/CookieBanner';
+import AutoTranslate from '@/components/i18n/AutoTranslate';
+import { LANG_BOOT_SCRIPT } from '@/components/i18n/language';
 
 // Fonts desades al repositori (subconjunt llatí de Google Fonts, llicència OFL):
 // amb next/font/google el build depèn de fonts.googleapis.com i a vegades falla
@@ -57,10 +59,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ca" className={`${inter.variable} ${plex.variable} ${plexMono.variable}`}>
+    <html lang="ca" suppressHydrationWarning className={`${inter.variable} ${plex.variable} ${plexMono.variable}`}>
+      <head>
+        {/* Idioma triat (CA | ES): s'aplica abans de pintar per no veure el català un instant */}
+        <script dangerouslySetInnerHTML={{ __html: LANG_BOOT_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased">
         <SessionProviderWrapper>{children}</SessionProviderWrapper>
         <CookieBanner />
+        <AutoTranslate />
         <script dangerouslySetInnerHTML={{ __html: `
           (function() {
             if (!('serviceWorker' in navigator)) return;

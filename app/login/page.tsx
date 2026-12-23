@@ -5,6 +5,7 @@ import { signIn, useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import LeadForm from '@/components/LeadForm';
+import LanguageToggle from '@/components/i18n/LanguageToggle';
 import { TWO_FACTOR_REQUIRED, loginErrorText } from '@/lib/authMessages';
 
 function LoginForm() {
@@ -57,6 +58,7 @@ function LoginForm() {
       {showLead && <LeadForm onClose={() => setShowLead(false)} />}
 
       <div className="w-full max-w-sm">
+        <div className="flex justify-end mb-4"><LanguageToggle /></div>
         <div className="text-center mb-10">
           <Link href="/" className="inline-flex items-center gap-2 mb-4">
             <div className="w-8 h-8 bg-subtle-strong border border-accent/50 rounded flex items-center justify-center">

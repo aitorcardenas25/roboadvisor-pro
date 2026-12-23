@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import LeadForm from '@/components/LeadForm';
+import LanguageToggle from '@/components/i18n/LanguageToggle';
 
 /**
  * Portada de la beta tancada (direcció A: banca privada, clara i sòbria).
@@ -51,10 +52,13 @@ export default function LandingPage() {
             <span className="font-semibold text-lg text-ink">Factor</span>
             <span className="text-lg text-accent">OTC</span>
           </Link>
-          <Link href="/login"
-            className="text-sm font-medium px-4 py-2 rounded-md border border-line-strong text-ink hover:bg-subtle transition-colors">
-            Accés clients
-          </Link>
+          <div className="flex items-center gap-2">
+            <LanguageToggle />
+            <Link href="/login"
+              className="text-sm font-medium px-4 py-2 rounded-md border border-line-strong text-ink hover:bg-subtle transition-colors">
+              Accés clients
+            </Link>
+          </div>
         </div>
       </header>
 

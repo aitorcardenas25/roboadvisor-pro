@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { personalProposalsEnabled } from '@/lib/featureFlags';
+import LanguageToggle from '@/components/i18n/LanguageToggle';
 
 const LINKS = [
   { href: '/client/patrimoni',       label: 'Patrimoni' },
@@ -42,6 +43,7 @@ export default function ClientNav({ name, actions }: { name?: string | null; act
         </Link>
         <div className="hidden md:flex items-center gap-1 min-w-0">{links}</div>
         <div className="flex items-center gap-3 min-w-0 justify-end">
+          <LanguageToggle />
           {actions}
           {name && <span className="text-ink-muted text-xs truncate max-w-[10rem]">{name}</span>}
         </div>

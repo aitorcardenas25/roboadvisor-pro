@@ -235,3 +235,6 @@ body {
   z-index: 0;
   opacity: 0.3;
 }
+
+/* Botó CA | ES: amaga la pàgina fins que s'ha traduït (com a molt 1,5 s) */
+html[data-lang="es"]:not([data-i18n-ready]) body { visibility: hidden; }
