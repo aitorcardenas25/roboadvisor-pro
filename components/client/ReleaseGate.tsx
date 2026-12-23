@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
 import { usePreview, useClientName } from './ClientPreview';
+import LanguageToggle from '@/components/i18n/LanguageToggle';
 
 const OPEN_PATHS = ['/client/finances', '/client/guia'];
 
@@ -47,7 +48,10 @@ export default function ReleaseGate({ children }: { children: React.ReactNode })
     <div className="theme-client min-h-screen bg-canvas">
       <main className="max-w-xl mx-auto px-4 py-12 sm:py-20">
         <div className="bg-surface border border-line rounded-xl p-6 sm:p-8">
-          <p className="text-ink-muted text-xs">Factor OTC</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-ink-muted text-xs">Factor OTC</p>
+            <LanguageToggle />
+          </div>
           <h1 className="text-ink font-bold text-xl mt-1">{first ? `Hola, ${first}` : 'Hola'}</h1>
           <p className="text-ink-soft text-sm leading-relaxed mt-3">
             L&apos;Aitor està preparant el teu informe inicial: la foto de la teva situació, els teus objectius

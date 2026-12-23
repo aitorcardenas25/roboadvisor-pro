@@ -1,11 +1,13 @@
 // Marc comú de les pantalles d'accés (login, crear contrasenya, recuperar-la).
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import LanguageToggle from '@/components/i18n/LanguageToggle';
 
 export default function AuthCard({ title, subtitle, children, footer }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
     <div className="theme-client min-h-screen bg-canvas flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
+        <div className="flex justify-end mb-4"><LanguageToggle /></div>
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-2">
             <span className="w-8 h-8 bg-subtle-strong border border-accent/50 rounded flex items-center justify-center">
