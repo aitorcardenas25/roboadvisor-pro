@@ -64,9 +64,12 @@ export const ADVISOR_CLASSIFICATION: Record<string, Entry> = {
   // Mixt: Azvalor Capital, defensiu amb més del 90 % en renda fixa → ≈10 % accions
   ES0112601002: [A, 'mixt', 10, true],
   // Fons de CaixaBank, DNCA i Invesco d'un client de la beta (2026-12-01).
-  // Selección Tendencias és un fons de fons flexible sense índex: ≈50 % accions (aproximat).
+  // 2026-12-23: Selección Tendencias NO és mixt. És un fons de fons de renda
+  // variable: 96,6 % en 23 fons de borsa i inversió "entorn del 100 %" (informe
+  // semestral CNMV, 30/06/2026); Morningstar (30/11/2026): 91,4 % accions,
+  // 4,4 % liquiditat, 0,1 % renda fixa. Abans constava com a mixt 50 % aprox.
   ES0113693032: RV(A), LU1775950980: RV(A), ES0138615036: RV(P), LU1694789709: RF(A),
-  ES0164853006: [A, 'mixt', 50, true],
+  ES0164853006: RV(A),
   // 2026-12-14: el fons dels EUA del client és l'Amundi Index S&P 500 RE (indexat).
   LU0996179346: RV(P),
   // Altres classes del mateix fons
