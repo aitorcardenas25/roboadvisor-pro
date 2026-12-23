@@ -39,6 +39,16 @@ export default function PrivacitatPage() {
         ))}
 
         <section className="mb-8">
+          <h2 className="font-semibold text-lg mb-2">Extracte del banc (opcional)</h2>
+          <p className="text-ink-soft leading-relaxed">
+            Si vols veure en què gastes de debò, pots pujar els moviments del teu compte a «Les meves finances», o enviar-los a l&apos;Aitor perquè els pugi ell.
+            El fitxer es llegeix al teu navegador: no se n&apos;envien números de compte ni de targeta, ni el saldo. L&apos;Aitor veu els moviments (data, concepte, import)
+            per revisar-ne les categories; cap altra persona hi té accés. Quan els aprova, només es guarden els totals per mes i categoria i els moviments s&apos;esborren.
+            Ho pots esborrar tot quan vulguis des de la mateixa pantalla.
+          </p>
+        </section>
+
+        <section className="mb-8">
           <h2 className="font-semibold text-lg mb-2">Cookies</h2>
           <p className="text-ink-soft leading-relaxed">
             Només fem servir cookies tècniques per mantenir la sessió oberta. No fem servir cookies de seguiment, analítica de tercers ni publicitat.

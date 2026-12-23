@@ -3,6 +3,9 @@
 // Formulari perquè el client ompli el pressupost i els objectius des del portal,
 // sense haver de baixar i omplir l'Excel. Desa a PUT /api/client/finances.
 import { useState } from 'react';
+import { DECLARABLE_KEYS, SPENDING_CATEGORIES, formTotals, parseFormNumber } from '@/lib/spending';
+
+interface IncomeRow { label: string; amount: string }
 
 type Horizon = 'curt' | 'mitja' | 'llarg';
 interface GoalRow { horizon: Horizon; description: string; amount: string; targetYear: string }
@@ -45,8 +48,10 @@ function toGoalRows(v: unknown): GoalRow[] {
   }));
 }
 
-export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api/client/finances', title = 'Les meves dades' }: {
+export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api/client/finances', title = 'Les meves dades', openCategories = false }: {
   data: Record<string, unknown>;
+  /** Obre directament el desglossament per categories */
+  openCategories?: boolean;
   /** On es desa: el client, el seu; l'assessor, /api/admin/clients/{id}/finances. */
   endpoint?: string;
   title?: string;
@@ -59,6 +64,22 @@ export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api
   const [goals, setGoals]   = useState<GoalRow[]>(() => toGoalRows(data.goals));
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState('');
+  const initialCats = (data.spendingByCategory && typeof data.spendingByCategory === 'object') ? data.spendingByCategory as Record<string, unknown> : {};
+  const [cats, setCats] = useState<Record<string, string>>(() => Object.fromEntries(DECLARABLE_KEYS.map(k => [k, str(initialCats[k])])));
+  const [showCats, setShowCats] = useState(openCategories || Object.values(initialCats).some(v => typeof v === 'number'));
+  const [incomes, setIncomes] = useState<IncomeRow[]>(() => Array.isArray(data.otherIncomeSources)
+    ? (data.otherIncomeSources as { label?: string; amount?: number }[]).map(r => ({ label: r.label ?? '', amount: str(r.amount) })) : []);
+
+  const parse = parseFormNumber;
+  // Els totals es calculen a lib/spending.ts (les mateixes funcions que fa servir el servidor en desar).
+  const totals = formTotals(cats, incomes);
+  const catsFilled = showCats && DECLARABLE_KEYS.some(k => cats[k].trim() !== '');
+  const incomesFilled = incomes.some(r => r.label.trim() || r.amount.trim());
+  const computed: Record<string, number | undefined> = {
+    monthlyFixedExpenses:    catsFilled ? totals.fixed : undefined,
+    monthlyVariableExpenses: catsFilled ? totals.variable : undefined,
+    monthlyOtherIncome:      incomesFilled ? totals.otherIncome : undefined,
+  };
 
   const hasOldTotal = typeof data.monthlyExpenses === 'number' && data.monthlyFixedExpenses === undefined;
 
@@ -71,6 +92,7 @@ export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api
     setError('');
     const body: Record<string, unknown> = {};
     for (const f of MONEY_FIELDS) {
+      if (computed[f.key] !== undefined) { body[f.key] = computed[f.key]; continue; }
       const raw = values[f.key].trim().replace(',', '.');
       if (raw === '') { body[f.key] = null; continue; }
       const n = Number(raw);
@@ -88,6 +110,29 @@ export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api
       cleanGoals.push({ horizon: g.horizon, description: g.description.trim(), amount, targetYear: year });
     }
     body.goals = cleanGoals;
+
+    if (catsFilled) {
+      const sc: Record<string, number> = {};
+      for (const k of DECLARABLE_KEYS) {
+        const n = parse(cats[k]);
+        if (n === null) continue;
+        if (!Number.isFinite(n) || n < 0) { setError(`${SPENDING_CATEGORIES[k].label}: ha de ser un número de 0 o més.`); return; }
+        sc[k] = n;
+      }
+      body.spendingByCategory = sc;
+    } else if (Object.keys(initialCats).length) body.spendingByCategory = {};
+
+    if (incomesFilled) {
+      const rows = [];
+      for (const r of incomes) {
+        if (!r.label.trim() && !r.amount.trim()) continue;
+        const n = parse(r.amount);
+        if (!r.label.trim()) { setError('Posa un nom a cada ingrés (p. ex. «Extra futbol»).'); return; }
+        if (n === null || !Number.isFinite(n) || n < 0) { setError(`Ingrés «${r.label}»: l'import no és vàlid.`); return; }
+        rows.push({ label: r.label.trim(), amount: n });
+      }
+      body.otherIncomeSources = rows;
+    } else if (Array.isArray(data.otherIncomeSources) && data.otherIncomeSources.length) body.otherIncomeSources = [];
 
     setSaving(true);
     try {
@@ -121,9 +166,12 @@ export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api
         {MONEY_FIELDS.map(f => (
           <label key={f.key} className="block">
             <span className="text-ink-soft text-sm">{f.label} (€)</span>
-            <input type="number" inputMode="decimal" min={0} step="any" className={`${input} mt-1`}
-              value={values[f.key]} onChange={e => setValues(v => ({ ...v, [f.key]: e.target.value }))} />
-            <span className="text-ink-muted text-xs">{f.hint}</span>
+            <input type="number" inputMode="decimal" min={0} step="any" className={`${input} mt-1 disabled:opacity-60`}
+              disabled={computed[f.key] !== undefined}
+              value={computed[f.key] !== undefined ? String(computed[f.key]) : values[f.key]} onChange={e => setValues(v => ({ ...v, [f.key]: e.target.value }))} />
+            <span className="text-ink-muted text-xs">{computed[f.key] !== undefined
+              ? (f.key === 'monthlyOtherIncome' ? 'Suma dels ingressos que has detallat a sota.' : 'Suma de les categories que has detallat a sota.')
+              : f.hint}</span>
           </label>
         ))}
         <label className="block">
@@ -133,6 +181,56 @@ export default function FinancesForm({ data, onSaved, onCancel, endpoint = '/api
           </select>
           <span className="text-ink-muted text-xs">Serveix per calcular quants mesos ha de cobrir el fons d&apos;emergència.</span>
         </label>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-ink-soft text-sm font-semibold">D&apos;on venen els altres ingressos <span className="text-ink-muted font-normal">(opcional)</span></h3>
+          {incomes.length < 8 && (
+            <button type="button" onClick={() => setIncomes(r => [...r, { label: '', amount: '' }])} className="text-accent text-xs hover:underline">+ Afegir ingrés</button>
+          )}
+        </div>
+        {incomes.length === 0 && <p className="text-ink-muted text-xs">Per exemple: un extra d&apos;entrenar a futbol, classes particulars, un lloguer. El dashboard els mostrarà per separat.</p>}
+        <div className="space-y-2">
+          {incomes.map((r, i) => (
+            <div key={i} className="grid grid-cols-[1fr_7rem_auto] gap-2 items-end">
+              <label className="block"><span className="text-ink-muted text-xs">Què és</span>
+                <input className={input} maxLength={60} value={r.label} onChange={e => setIncomes(rs => rs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} /></label>
+              <label className="block"><span className="text-ink-muted text-xs">€ al mes</span>
+                <input type="number" inputMode="decimal" min={0} className={input} value={r.amount} onChange={e => setIncomes(rs => rs.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} /></label>
+              <button type="button" onClick={() => setIncomes(rs => rs.filter((_, j) => j !== i))} className="text-ink-muted hover:text-negative text-xs py-2" aria-label={`Treure l'ingrés ${i + 1}`}>Treure</button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-ink-soft text-sm font-semibold">En què gastes cada mes <span className="text-ink-muted font-normal">(opcional)</span></h3>
+          <button type="button" onClick={() => setShowCats(v => !v)} className="text-accent text-xs hover:underline">
+            {showCats ? 'Amagar el desglossament' : 'Desglossar per categories'}
+          </button>
+        </div>
+        {!showCats && <p className="text-ink-muted text-xs">Si ho desglosses (menjar, oci, transport…), el dashboard et mostrarà el % de cada cosa i les fixes i variables se sumaran soles.</p>}
+        {showCats && (
+          <>
+            <p className="text-ink-muted text-xs mb-3">Una mitjana al mes. Deixa en blanc el que no tinguis. Fixes ara: {totals.fixed.toLocaleString('ca-ES')} € · variables: {totals.variable.toLocaleString('ca-ES')} €.</p>
+            {(['fixa', 'variable'] as const).map(kind => (
+              <div key={kind} className="mb-3">
+                <p className="text-ink-muted text-xs uppercase tracking-wide mb-1.5">{kind === 'fixa' ? 'Necessitats (compten com a fixes)' : 'Variables'}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+                  {DECLARABLE_KEYS.filter(k => SPENDING_CATEGORIES[k].kind === kind).map(k => (
+                    <label key={k} className="grid grid-cols-[1fr_7rem] items-center gap-2">
+                      <span className="text-ink-soft text-sm">{SPENDING_CATEGORIES[k].label}</span>
+                      <input type="number" inputMode="decimal" min={0} step="any" className={input} aria-label={`${SPENDING_CATEGORIES[k].label} (€ al mes)`}
+                        value={cats[k]} onChange={e => setCats(c => ({ ...c, [k]: e.target.value }))} />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
       </div>
 
       <div>

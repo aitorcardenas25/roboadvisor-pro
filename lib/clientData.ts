@@ -4,6 +4,7 @@
 // Lògica pura: les rutes d'API fan l'autenticació i la persistència.
 import { z } from 'zod';
 import { privacyContactEmail } from './betaConsent';
+import { DECLARABLE_KEYS, sumDeclared, sumIncomeSources, type DeclarableCategory } from './spending';
 
 const MAX_EUR = 10_000_000;
 // null = esborrar el camp ("no ho sé"); undefined = no tocar-lo.
@@ -16,6 +17,18 @@ export const GoalSchema = z.object({
   targetYear:  z.number().int().min(2000).max(2100).optional(),
 });
 
+const catMoney = z.number().finite().min(0, 'Ha de ser 0 o més').max(MAX_EUR, 'Import massa gran');
+
+/** Despesa mensual declarada per categories (lib/spending.ts). Les fixes i variables en surten sumades. */
+export const SpendingByCategorySchema = z.object(
+  Object.fromEntries(DECLARABLE_KEYS.map(k => [k, catMoney.optional()])) as Record<DeclarableCategory, z.ZodOptional<typeof catMoney>>,
+).strict();
+
+export const OtherIncomeSourceSchema = z.object({
+  label:  z.string().trim().min(1, 'Posa un nom a l\'ingrés').max(60),
+  amount: z.number().finite().min(0).max(MAX_EUR),
+}).strict();
+
 export const FinanceUpdateSchema = z.object({
   monthlyNetIncome:        money,
   monthlyOtherIncome:      money,
@@ -25,6 +38,8 @@ export const FinanceUpdateSchema = z.object({
   currentSavings:          money,
   employmentType:          z.enum(['indefinit', 'temporal', 'autonom', 'sense-feina']).nullable().optional(),
   goals:                   z.array(GoalSchema).max(10, 'Màxim 10 objectius').optional(),
+  spendingByCategory:      SpendingByCategorySchema.nullable().optional(),
+  otherIncomeSources:      z.array(OtherIncomeSourceSchema).max(8, 'Màxim 8 ingressos').nullable().optional(),
 }).strict();
 
 export type FinanceUpdate = z.infer<typeof FinanceUpdateSchema>;
@@ -41,6 +56,18 @@ export function applyFinanceUpdate(existing: Record<string, unknown> | null | un
     if (v === undefined) continue;
     if (v === null) delete out[k];
     else out[k] = v;
+  }
+  // Desglossament per categories: les fixes i les variables en són la suma
+  // (una sola font de veritat). Un objecte buit = treure el desglossament.
+  if (update.spendingByCategory !== undefined && update.spendingByCategory !== null) {
+    const d = sumDeclared(update.spendingByCategory);
+    if (d.any) { out.monthlyFixedExpenses = d.fixed; out.monthlyVariableExpenses = d.variable; }
+    else delete out.spendingByCategory;
+  }
+  // Altres ingressos amb nom: el total d'altres ingressos n'és la suma.
+  if (Array.isArray(update.otherIncomeSources)) {
+    if (update.otherIncomeSources.length) out.monthlyOtherIncome = sumIncomeSources(update.otherIncomeSources);
+    else delete out.otherIncomeSources;
   }
   if (typeof out.monthlyFixedExpenses === 'number' && typeof out.monthlyVariableExpenses === 'number') {
     delete out.monthlyExpenses;

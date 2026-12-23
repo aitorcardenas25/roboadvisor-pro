@@ -15,6 +15,8 @@ import ClientImport from './ClientImport';
 import ClientProposal from './ClientProposal';
 import { PortfolioEditor, NotesTab } from './PortfolioEditor';
 import BudgetOverview from '@/components/finances/BudgetOverview';
+import SpendingDashboard from '@/components/finances/SpendingDashboard';
+import BankImport from '@/components/finances/BankImport';
 import OneOffExpenses from '@/components/finances/OneOffExpenses';
 import WealthView from '@/components/wealth/WealthView';
 import type { AdvisorStage } from '@/lib/onboarding';
@@ -191,6 +193,8 @@ export default function ClientFile({
               <ManualFinances clientId={clientId} data={lead?.questionnaireData ?? {}} onSaved={() => load(true)} />
               <OneOffExpenses endpoint={`/api/admin/clients/${clientId}/expenses`} data={lead?.questionnaireData ?? {}} audience="admin"
                 onChange={() => load(true)} />
+              <SpendingDashboard data={lead?.questionnaireData ?? {}} audience="admin" />
+              <BankImport mode="admin" clientId={clientId} hasSummary={!!lead?.questionnaireData?.bankSummary} onDataChange={() => load(true)} />
               <BudgetOverview data={lead?.questionnaireData} goalsTitle="Objectius del client" audience="admin" />
             </section>
             <section>
