@@ -4,7 +4,7 @@
 // només veu aquesta pantalla de benvinguda i "Les meves finances" (i la guia).
 // Després, tot el portal: l'eina no espera cap proposta de l'assessor.
 // L'admin el veu igual en la vista del client; fora d'aquesta vista, no se li aplica.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
@@ -23,16 +23,27 @@ export default function ReleaseGate({ children }: { children: React.ReactNode })
 
   const applies = status === 'authenticated' && (role === 'client' || !!preview);
 
+  // Per a qui (client o vista d'un client) ja sabem que el portal és obert.
+  const releasedFor = useRef<string | null>(null);
+  const who = preview?.id ?? 'self';
+
+  // Es torna a preguntar a cada canvi de pàgina mentre el portal sigui tancat:
+  // el client pot haver desat les seves dades a «Les meves finances» just abans.
   useEffect(() => {
-    if (!applies) return;
+    if (!applies || releasedFor.current === who) return;
+    let cancelled = false;
     fetch('/api/client/onboarding', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(j => {
+        if (cancelled) return;
         // Si no es pot saber, no es bloqueja (millor que deixar el client sense res)
-        setReleased(j ? j.released !== false : true);
+        const open = j ? j.released !== false : true;
+        if (open) releasedFor.current = who;
+        setReleased(open);
       })
-      .catch(() => setReleased(true));
-  }, [applies, preview?.id]);
+      .catch(() => { if (!cancelled) { releasedFor.current = who; setReleased(true); } });
+    return () => { cancelled = true; };
+  }, [applies, who, pathname]);
 
   if (!applies || OPEN_PATHS.some(p => pathname.startsWith(p))) return <>{children}</>;
   if (released === null) return (
