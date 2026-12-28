@@ -11,7 +11,8 @@ export interface OnboardingStatus {
   steps: OnboardingStep[];
   /** Tots els passos fets: la guia ja no cal a la portada. */
   complete: boolean;
-  /** L'assessor ja ha aprovat l'informe inicial (o hi ha cartera): el client veu tot el portal. */
+  /** El client ja veu tot el portal: ha donat les seves dades, o ja té informe enviat o cartera.
+   *  L'eina (patrimoni, despesa, costos, evolució) no espera cap proposta de l'assessor. */
   released: boolean;
 }
 
@@ -49,7 +50,7 @@ export function onboardingStatus(i: OnboardingInput): OnboardingStatus {
     { id: 'proposta',  state: proposalDone ? 'fet' : preparing ? 'en-curs' : 'pendent' },
     { id: 'seguiment', state: portfolio ? 'fet' : proposalDone ? 'en-curs' : 'pendent' },
   ];
-  return { steps, complete: steps.every(s => s.state === 'fet'), released: proposalDone };
+  return { steps, complete: steps.every(s => s.state === 'fet'), released: data || proposalDone };
 }
 
 // ── Alta del client vista per l'assessor ─────────────────────────────────────
