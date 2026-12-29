@@ -23,7 +23,13 @@ describe('onboardingStatus (primers passos del client)', () => {
   it('proposta aprovada però encara no enviada: per al client, la proposta continua en curs', () => {
     const s = onboardingStatus({ questionnaireData: { goals: [{ horizon: 'curt', description: 'Fons d\'emergència' }] }, latestProposal: 'approved', holdings: 0 });
     expect(states(s)).toEqual(['fet', 'en-curs', 'pendent']);
-    expect(s.released).toBe(false);
+  });
+
+  it('el portal s\'obre quan el client dona les seves dades, sense esperar cap proposta', () => {
+    expect(onboardingStatus({ questionnaireData: null, latestProposal: null, holdings: 0 }).released).toBe(false);
+    expect(onboardingStatus({ questionnaireData: null, latestProposal: 'draft', holdings: 0 }).released).toBe(false);
+    expect(onboardingStatus({ questionnaireData: { monthlyNetIncome: 1400 }, latestProposal: null, holdings: 0 }).released).toBe(true);
+    expect(onboardingStatus({ questionnaireData: null, latestProposal: 'approved', holdings: 0, shared: true }).released).toBe(true);
   });
 
   it('cartera activa: tot fet', () => {
