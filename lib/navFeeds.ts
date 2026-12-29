@@ -44,6 +44,11 @@ export interface FeedSource {
    * substitueix els preus provisionals pels de la font.
    */
   historyFrom?: string;
+  /**
+   * Dies laborables que la font va endarrerida de manera normal abans d'avisar.
+   * Per defecte 3. Els fons de CaixaBank via Yahoo surten amb 3-4 dies de retard.
+   */
+  staleAfterWorkdays?: number;
 }
 
 /** Nom de la font per als avisos de l'admin. */
@@ -53,6 +58,9 @@ export const PROVIDER_LABEL: Record<Provider, string> = {
   magallanes: 'magallanesvalue.com', azvalor: 'azvalor.com', horos: 'horosam.com', cobas: 'cobasam.com',
   yahoo: 'finance.yahoo.com (tancament de borsa o valor liquidatiu)',
 };
+
+/** Fons de CaixaBank via Yahoo: Yahoo els publica amb 3-4 dies laborables de retard (vist 12/2026). */
+const CAIXABANK_YAHOO: Partial<FeedSource> = { staleAfterWorkdays: 5 };
 
 const s = (isin: string, provider: Provider, key: string, extra: Partial<FeedSource> = {}): FeedSource => ({ isin, provider, key, ...extra });
 
@@ -123,9 +131,9 @@ export const NAV_SOURCES: FeedSource[] = [
   // Yahoo Finance (dades de Morningstar; codis 0P… o <ISIN>.LU). Comprovat el
   // 14/12/2026 amb les dades oficials: Amundi (amundi.es), extracte de CaixaBank
   // (DNCA 138,20 i Invesco 40,03) i FT.com — coincideixen al cèntim.
-  s('ES0164853006', 'yahoo', '0P0000XRHI.F'),   // CaixaBank Selección Tendencias Estándar
-  s('ES0113693032', 'yahoo', '0P00000PJM.F'),   // CaixaBank Comunicación Mundial Estándar
-  s('ES0138615036', 'yahoo', '0P00000PAM.F'),   // CaixaBank Bolsa USA Estándar (16/12/2026: 27/11 = 37,63 desat, coincideix)
+  s('ES0164853006', 'yahoo', '0P0000XRHI.F', CAIXABANK_YAHOO),   // CaixaBank Selección Tendencias Estándar
+  s('ES0113693032', 'yahoo', '0P00000PJM.F', CAIXABANK_YAHOO),   // CaixaBank Comunicación Mundial Estándar
+  s('ES0138615036', 'yahoo', '0P00000PAM.F', CAIXABANK_YAHOO),   // CaixaBank Bolsa USA Estándar (16/12/2026: 27/11 = 37,63 desat, coincideix)
   // Fons de la llista sense fitxer oficial llegible (16/12/2026): Yahoo Finance des del 2021
   // (o des que Yahoo en té preus), carregat sol el primer cop.
   s('IE00B8H6X308', 'yahoo', '0P0000X9XK', { historyFrom: '2021-01-04' }),     // Federated Hermes Asia ex-Japan F USD Acc (USD → EUR)

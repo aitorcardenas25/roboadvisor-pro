@@ -63,15 +63,43 @@ export const madridToday = (now = new Date()) =>
 
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
-/** Dies laborables entre dues dates (sense comptar la primera). */
+/** Diumenge de Pasqua (algorisme de Meeus/Jones/Butcher, calendari gregorià). */
+export function easterSunday(year: number): string {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Dies que el sistema de pagaments TARGET2 de l'euro tanca (BCE): 1 de gener,
+ * Divendres Sant, Dilluns de Pasqua, 1 de maig, 25 i 26 de desembre. Gairebé
+ * cap fons europeu publica valor liquidatiu aquests dies.
+ * Per què (29/12/2026): l'avís de preus comptava Nadal i Sant Esteve com a dies
+ * laborables i va marcar 12 fons com a "no publicats" quan només anaven 1-2
+ * dies de mercat endarrerits, com sempre.
+ */
+export function isMarketHoliday(d: string): boolean {
+  const md = d.slice(5);
+  if (md === '01-01' || md === '05-01' || md === '12-25' || md === '12-26') return true;
+  const easter = easterSunday(Number(d.slice(0, 4)));
+  return d === addDays(easter, -2) || d === addDays(easter, 1);
+}
+
+/** Dies laborables de mercat entre dues dates (sense comptar la primera; ni caps de setmana ni festius TARGET2). */
 export function workdaysAfter(from: string, to: string): number {
   let n = 0;
   for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) {
     const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
-    if (wd !== 0 && wd !== 6) n++;
+    if (wd !== 0 && wd !== 6 && !isMarketHoliday(d)) n++;
   }
   return n;
 }
+
+/** Dies laborables que pot anar endarrerit un fons abans d'avisar (per defecte STALE_WORKDAYS). */
+export const staleLimit = (src?: Pick<FeedSource, 'staleAfterWorkdays'>) => src?.staleAfterWorkdays ?? STALE_WORKDAYS;
 
 /** Últim preu desat de cada ISIN (amb la data, el valor i la moneda). */
 async function lastStored(): Promise<Map<string, NavPoint>> {
@@ -217,7 +245,7 @@ async function updateOne(
     }
     if (!pts.length) {
       const latestSeen = feed.points.at(-1)?.date ?? last?.date ?? null;
-      const stale = !latestSeen || workdaysAfter(latestSeen, ctx.today) > STALE_WORKDAYS;
+      const stale = !latestSeen || workdaysAfter(latestSeen, ctx.today) > staleLimit(src);
       return { update: { ...base, added: gapsAdded, status: stale ? 'stale' : 'up_to_date',
         ...(stale ? { message: latestSeen ? `la gestora encara no ha publicat preus posteriors al ${latestSeen}` : 'la font no ha retornat cap preu' } : {}) } };
     }
@@ -244,7 +272,7 @@ async function updateOne(
     if (backfill) {
       for (const p of await getNavs(src.isin, addDays(latest.date, 1))) await deleteNavs(src.isin, p.date);
     }
-    const stale = workdaysAfter(latest.date, ctx.today) > STALE_WORKDAYS;
+    const stale = workdaysAfter(latest.date, ctx.today) > staleLimit(src);
     return {
       update: { ...base, status: stale ? 'stale' : 'updated', added: rows.length + gapsAdded, lastDate: latest.date,
         ...(stale ? { message: `l'últim preu publicat és del ${latest.date}` }

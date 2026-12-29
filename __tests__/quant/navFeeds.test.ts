@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import ExcelJS from 'exceljs';
 import { parseFeedDate, parseFeedNumber, seriesFromSheet, fetchFeed, usdToEur, weekdaysBetween, NAV_SOURCES, MANUAL_ONLY, STOCK_SOURCES, type FeedContext } from '@/lib/navFeeds';
 import { readSheets, readSpreadsheetMl } from '@/lib/xlsxLite';
-import { distributionFactors, runNavAutoUpdate, workdaysAfter, madridToday, applyDistributionAdjustment } from '@/lib/navAutoUpdate';
+import { distributionFactors, runNavAutoUpdate, workdaysAfter, madridToday, applyDistributionAdjustment, easterSunday, isMarketHoliday, staleLimit, STALE_WORKDAYS } from '@/lib/navAutoUpdate';
 import { upsertNavs, getNavs, __resetNavsForTests } from '@/lib/fundNavs';
 
 const ctx = (over: Partial<FeedContext> = {}): FeedContext => ({ since: '2026-11-10', today: '2026-11-25', ...over });
@@ -116,6 +116,21 @@ describe('utilitats', () => {
   it('dies laborables', () => {
     expect(weekdaysBetween('2026-11-20', '2026-11-24')).toEqual(['2026-11-20', '2026-11-23', '2026-11-24']);
     expect(workdaysAfter('2026-11-20', '2026-11-24')).toBe(2);
+  });
+  it('festius TARGET2: Nadal, Sant Esteve, Cap d\'Any, 1 de maig i Pasqua no compten', () => {
+    expect(easterSunday(2026)).toBe('2026-04-05');
+    expect(easterSunday(2027)).toBe('2027-03-28');
+    for (const d of ['2026-12-25', '2026-12-26', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-01']) expect(isMarketHoliday(d)).toBe(true);
+    for (const d of ['2026-12-24', '2026-12-31', '2027-03-25', '2027-03-30']) expect(isMarketHoliday(d)).toBe(false);
+    // Regressió 29/12/2026: un preu del 23/12 només va 3 dies de mercat endarrerit (24, 28 i 29), no 5
+    expect(workdaysAfter('2026-12-23', '2026-12-29')).toBe(3);
+    expect(workdaysAfter('2026-12-23', '2026-12-29')).toBeLessThanOrEqual(STALE_WORKDAYS);
+  });
+  it('els fons de CaixaBank via Yahoo toleren més retard abans d\'avisar', () => {
+    const src = NAV_SOURCES.find(x => x.isin === 'ES0164853006')!;
+    expect(staleLimit(src)).toBe(5);
+    expect(staleLimit(NAV_SOURCES.find(x => x.isin === 'IE00BD0NCM55'))).toBe(STALE_WORKDAYS);
+    expect(workdaysAfter('2026-12-22', '2026-12-29')).toBeLessThanOrEqual(staleLimit(src));
   });
   it('factor de dividend P_ex / (P_ex + D)', () => {
     const f = distributionFactors([{ exDate: '2026-12-11', amount: 0.12, currency: 'USD' }, { exDate: '2026-06-18', amount: 0.123, currency: 'USD' }],
